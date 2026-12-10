@@ -3,6 +3,7 @@
   let dbPersons = [];
   let categoryMap = {};
   let dbCompanies = [];
+  let reportCompanySubjects = [];
   let availableCategories = [];
   let selectedPersonMulti = null;
   let selectedPersonSingle = null;
@@ -406,17 +407,17 @@
     "tabSingleSub": "(Single Line)",
     "tabMultiMain": "項目別入力",
     "tabMultiSub": "(Separate Fields)",
-    "lblSingleInput": "名前・カテゴリ・内容を1行で入力:",
+    "lblSingleInput": "氏名または会社名・カテゴリ・報告内容を1行で入力:",
     "phSingleInput": "例: ムハマド　仕事　忙しくて毎日残業があります",
     "lblPrevUrgency": "🚨 緊急度:",
-    "lblPrevName": "👤 氏名:",
+    "lblPrevName": "👤 氏名／会社名:",
     "lblPrevCategory": "🏷️ カテゴリ:",
     "lblPrevNote": "💬 報告内容:",
     "lblCandidates": "（クリックまたは矢印キーで選択）",
     "btnSubmitSingle": "報告を保存",
     "lblMultiUrgency": "1. 🚨 緊急度",
-    "lblMultiName": "2. 👤 氏名",
-    "phMultiName": "氏名を入力（例: イマム / ファレル）…",
+    "lblMultiName": "2. 👤 氏名／会社名",
+    "phMultiName": "氏名または会社名を入力（例: イマム / トヨタ）…",
     "lblMultiCategory": "3. 🏷️ カテゴリ",
     "lblMultiNote": "4. 💬 報告内容",
     "phMultiNote": "状況や出来事を入力してください…",
@@ -446,8 +447,8 @@
     "msgSaving": "報告を保存中…",
     "msgSaved": "報告を保存しました。",
     "msgNoData": "該当する報告はありません。",
-    "errIncomplete": "⚠ 対象者と報告内容を入力してください。",
-    "errNameNotValid": "⚠ 候補から名前を選択してください。",
+    "errIncomplete": "⚠ 氏名または会社名と報告内容を入力してください。",
+    "errNameNotValid": "⚠ 候補から氏名または会社名を選択してください。",
     "errServer": "❌ サーバーエラーが発生しました。時間を置いて再度お試しください。",
     "errPhotoUploadFailed": "⚠ 写真をアップロードできませんでした。再試行するか、添付を外してください。報告はまだ保存されていません。",
     "defaultUrgency": "🟢 通常 (Normal)",
@@ -512,17 +513,17 @@
     "tabSingleSub": "(Single Line)",
     "tabMultiMain": "Form Entry",
     "tabMultiSub": "(Separate Fields)",
-    "lblSingleInput": "Type name, category, and details on one line:",
+    "lblSingleInput": "Type a person or company, category, and details on one line:",
     "phSingleInput": "e.g. ムハマド　仕事　忙しくて毎日残業があります",
     "lblPrevUrgency": "🚨 Urgency:",
-    "lblPrevName": "👤 Name:",
+    "lblPrevName": "👤 Person / company:",
     "lblPrevCategory": "🏷️ Category:",
     "lblPrevNote": "💬 Report details:",
     "lblCandidates": "(Click or use arrow keys to select)",
     "btnSubmitSingle": "Save report",
     "lblMultiUrgency": "1. 🚨 Urgency",
-    "lblMultiName": "2. 👤 Name",
-    "phMultiName": "Type a name (e.g. イマム / ファレル)…",
+    "lblMultiName": "2. 👤 Person / company",
+    "phMultiName": "Type a person or company (e.g. イマム / トヨタ)…",
     "lblMultiCategory": "3. 🏷️ Category",
     "lblMultiNote": "4. 💬 Report details",
     "phMultiNote": "Describe the situation or event…",
@@ -552,8 +553,8 @@
     "msgSaving": "Saving report…",
     "msgSaved": "Report saved.",
     "msgNoData": "No matching reports.",
-    "errIncomplete": "⚠ Enter a name and report details.",
-    "errNameNotValid": "⚠ Select a name from the suggestions.",
+    "errIncomplete": "⚠ Enter a person or company and the report details.",
+    "errNameNotValid": "⚠ Select a person or company from the suggestions.",
     "errServer": "❌ A server error occurred. Please wait a moment and try again.",
     "errPhotoUploadFailed": "⚠ Could not upload the photo. Retry or remove the attachment. The report has not been saved.",
     "defaultUrgency": "🟢 Normal",
@@ -637,6 +638,7 @@
 
         categoryMap = data.categoryMap;
         dbCompanies = data.companies || [];
+        reportCompanySubjects = buildReportCompanySubjects(dbCompanies, dbPersons);
         availableCategories = data.availableCategories || ["日常・近況", "仕事", "病院", "銀行", "トラブル"];
 
         populateCompanyDropdown(dbCompanies);
@@ -1047,6 +1049,38 @@ function changeLanguage(lang) {
     return ranked.map(item => item.person);
   }
 
+  function reportCompanyKey(value) {
+    return normalizeSpaces(String(value || '').normalize('NFKC')).toLowerCase();
+  }
+
+  function buildReportCompanySubjects(companies, persons) {
+    const subjects = new Map();
+    for (const value of [...companies, ...persons.map(person => person.company)]) {
+      const fullName = normalizeSpaces(value);
+      const key = reportCompanyKey(fullName);
+      if (key && !subjects.has(key)) {
+        subjects.set(key, { fullName, company: fullName, companyOnly: true, key });
+      }
+    }
+    return [...subjects.values()];
+  }
+
+  function getReportCompanyCandidates(query) {
+    const key = reportCompanyKey(query);
+    if (!key) return [];
+    return reportCompanySubjects
+      .map(subject => ({ subject, position: subject.key.indexOf(key) }))
+      .filter(match => match.position >= 0)
+      .sort((a, b) => Number(b.subject.key === key) - Number(a.subject.key === key)
+        || Number(b.position === 0) - Number(a.position === 0) || a.position - b.position)
+      .map(match => match.subject);
+  }
+
+  function reportSubjectSuggestion(subject) {
+    const detail = subject.companyOnly ? (currentLang === 'ja' ? '会社' : 'Company') : subject.company;
+    return `<b>${escapeHtml(subject.fullName)}</b> <small class="company-tag">(${escapeHtml(detail)})</small>`;
+  }
+
   function populateCompanyDropdown(companies) {
     const select = document.getElementById('filterCompany');
     if (!select) return;
@@ -1194,8 +1228,10 @@ function changeLanguage(lang) {
 
   singleInput.addEventListener('input', function() {
     clearTimeout(singlePreviewDebounceTimer);
-    const val = this.value;
-    singlePreviewDebounceTimer = setTimeout(() => parseAndPreviewSingle(val), 120);
+    singlePreviewDebounceTimer = setTimeout(() => {
+      singlePreviewDebounceTimer = null;
+      parseAndPreviewSingle(this.value);
+    }, 120);
   });
 
   singleInput.addEventListener('keydown', function(e) {
@@ -1204,8 +1240,14 @@ function changeLanguage(lang) {
       return;
     }
 
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.keyCode === 8) {
       if (tryWordDeleteBackspace(e)) return;
+    }
+    if (singlePreviewDebounceTimer && [13, 38, 40].includes(e.keyCode)) {
+      clearTimeout(singlePreviewDebounceTimer);
+      singlePreviewDebounceTimer = null;
+      parseAndPreviewSingle(this.value);
     }
 
     const candidatesBox = document.getElementById('candidatesBox');
@@ -1232,9 +1274,11 @@ function changeLanguage(lang) {
       const isCandNow = candidatesBoxNow.style.display !== 'none' && singleMatches.length > 0;
 
       if (isCandNow && singleMatches[candidateFocus]) {
-        applySelectedCandidate(singleMatches[candidateFocus]);
+        const candidate = singleMatches[candidateFocus];
+        const needsConfirmation = candidate.companyOnly && singleMatches.length > 1;
+        applySelectedCandidate(candidate);
         const noteText = document.getElementById('prevCatatan').innerText;
-        if (noteText && noteText !== '-') {
+        if (!needsConfirmation && noteText && noteText !== '-') {
           submitSingleLine();
         }
       } else {
@@ -1330,7 +1374,7 @@ function changeLanguage(lang) {
       nameIndex = 1;
     }
 
-    const tokensToReplace = singleQueryTokenCount || 1;
+    const tokensToReplace = person.queryTokenCount || singleQueryTokenCount || 1;
     const remainderParts = parts.slice(nameIndex + tokensToReplace);
 
     const newInputValue =
@@ -1427,6 +1471,19 @@ function changeLanguage(lang) {
       }
     }
 
+    const companyKeys = new Map(reportCompanySubjects.map(subject => [subject.key, subject]));
+    const chosenCompany = selectedPersonSingle?.companyOnly ? selectedPersonSingle : null;
+    for (let len = Math.min(10, parts.length - startIndex); len >= 1; len--) {
+      const key = reportCompanyKey(parts.slice(startIndex, startIndex + len).join(' '));
+      const company = companyKeys.get(key);
+      if (company && (!matchedPerson || chosenCompany?.key === key)) {
+        matchedPerson = company;
+        matchedWordCount = len;
+        matchedTokenIndex = startIndex;
+        break;
+      }
+    }
+
     if (!matchedPerson) {
       for (let i = startIndex; i < parts.length; i++) {
         for (let len = Math.min(10, parts.length - i); len >= 1; len--) {
@@ -1489,6 +1546,15 @@ function changeLanguage(lang) {
       singleQueryTokenCount = 1;
     }
 
+    for (let len = candidateWindowLen; len >= 1; len--) {
+      const prefix = parts.slice(startIndex, startIndex + len).join(' ');
+      const companies = getReportCompanyCandidates(prefix);
+      if (companies.length) {
+        singleMatches = singleMatches.concat(companies.map(company => ({ ...company, queryTokenCount: len })));
+        break;
+      }
+    }
+
     let queryKw = parts.slice(startIndex).join(" ");
 
     if (singleMatches.length >= 1) {
@@ -1498,7 +1564,7 @@ function changeLanguage(lang) {
         item.className = 'candidate-item' + (idx === 0 ? ' selected' : '');
         item.setAttribute('role', 'button');
         item.setAttribute('tabindex', '0');
-        item.innerHTML = `<b>${escapeHtml(p.fullName)}</b> — <small>${escapeHtml(p.company)}</small>`;
+        item.innerHTML = reportSubjectSuggestion(p);
 
         item.dataset.candidateIndex = String(idx);
         item.addEventListener('click', () => {
@@ -1687,10 +1753,15 @@ function changeLanguage(lang) {
       return;
     }
 
-    if (!selectedPersonSingle) {
+    if (!selectedPersonSingle || singlePreviewDebounceTimer) {
+      clearTimeout(singlePreviewDebounceTimer);
+      singlePreviewDebounceTimer = null;
       parseAndPreviewSingle(inputVal);
       if (!selectedPersonSingle && singleMatches.length > 0) {
-        applySelectedCandidate(singleMatches[candidateFocus || 0]);
+        const candidate = singleMatches[candidateFocus || 0];
+        const needsConfirmation = candidate.companyOnly && singleMatches.length > 1;
+        applySelectedCandidate(candidate);
+        if (needsConfirmation) return;
       }
     }
 
@@ -1736,7 +1807,7 @@ function changeLanguage(lang) {
       return;
     }
 
-    const matches = getFilteredCandidates(val);
+    const matches = getFilteredCandidates(val).concat(getReportCompanyCandidates(val));
     if (matches.length === 0) {
       nameList.style.display = 'none';
       return;
@@ -1745,7 +1816,7 @@ function changeLanguage(lang) {
     matches.forEach((p) => {
       const item = document.createElement('div');
       item.className = 'autocomplete-item';
-      item.innerHTML = `<b>${escapeHtml(p.fullName)}</b><span class="company-tag">(${escapeHtml(p.company)})</span>`;
+      item.innerHTML = reportSubjectSuggestion(p);
       item.addEventListener('click', () => selectPersonMulti(p));
       nameList.appendChild(item);
     });
@@ -1758,6 +1829,7 @@ function changeLanguage(lang) {
       e.preventDefault();
       return;
     }
+    if (e.isComposing || e.keyCode === 229) return;
 
     if (e.keyCode === 8) {
       if (this.selectionStart === this.selectionEnd) {
@@ -1841,7 +1913,9 @@ function changeLanguage(lang) {
     if (!selectedPersonMulti && nameInput.value) {
       const cleanNameInput = normalizeSpaces(nameInput.value).toLowerCase();
       const found = dbPersons.find(p => p.fullName.toLowerCase() === cleanNameInput);
-      if (found) selectedPersonMulti = found;
+      selectedPersonMulti = found || reportCompanySubjects.find(subject =>
+        subject.key === reportCompanyKey(nameInput.value)
+      ) || null;
     }
 
     if (!selectedPersonMulti) {
