@@ -5,17 +5,26 @@
     'getJurnalBootstrap', 'getDashboardData', 'getJurnalPage', 'getRecentFollowUps',
     'getJournalPackage', 'getFollowUpHistory', 'setEntryStatus', 'toggleEntryStatus',
   ]);
+  const trashMethods = new Set(['getJournalTrash','trashJournalItem','trashJournalReports','restoreJournalTrash']);
 
-  function canRoute(method, args) {
+  function canRoute(method, args, photoLinks) {
     if (reportMethods.has(method)) return true;
+    if (photoLinks && method==='updateReportDetail') return true;
+    if (photoLinks && (trashMethods.has(method) || (method==='mutateJournalTrashBatch' && args[0]==='restore'))) return true;
     if (method === 'submitJurnalEntry') {
       return /^[A-Za-z0-9_-]{8,100}$/.test(args[7] || '')
-        && Array.isArray(args[5]) && args[5].length === 0;
+        && Array.isArray(args[5]) && (photoLinks || args[5].length === 0);
     }
     if (method !== 'saveJournalEditor' || !args[0]) return false;
     const edit = args[0];
     return [edit.newPhotoIds ?? [], edit.removedPhotos, edit.removedActions]
-      .every(items => Array.isArray(items) && items.length === 0);
+      .every(items => Array.isArray(items) && (photoLinks || items.length === 0));
+  }
+
+  function photoFileId(photo) {
+    const value = String(typeof photo === 'string' ? photo : photo?.fileId || photo?.url || '').trim();
+    return (/^[A-Za-z0-9_-]{10,150}$/.test(value) ? value :
+      value.match(/[?&]id=([A-Za-z0-9_-]+)/)?.[1] || value.match(/\/d\/([A-Za-z0-9_-]+)/)?.[1] || '');
   }
 
   window.createReportDirectTransport = (config, callGas, request = fetch) => {
@@ -67,7 +76,7 @@
 
     return {
       async invoke(method,args,session) {
-        if (!config?.endpoint || !config?.publicKey || !canRoute(method,args) || Date.now() < disabledUntil) {
+        if (!config?.endpoint || !config?.publicKey || !canRoute(method,args,config.photoLinks===true) || Date.now() < disabledUntil) {
           return { handled: false };
         }
         let access;
@@ -82,8 +91,29 @@
           }
           throw error;
         }
-        const input = method === 'saveJournalEditor'
+        let input = method === 'saveJournalEditor'
           ? [{ ...args[0], newPhotoIds: args[0].newPhotoIds || [] }] : args;
+        let photoIds = [];
+        let reportId;
+        if (method==='submitJurnalEntry' && args[5].length) {
+          photoIds=args[5].map(photoFileId);
+          reportId=args[7];
+          input=args.slice();
+          input[5]=photoIds;
+        } else if (method==='saveJournalEditor') {
+          photoIds=input[0].newPhotoIds;
+          reportId=input[0].entryId;
+        }
+        if (photoIds.length) {
+          if (photoIds.some(id=>!/^[A-Za-z0-9_-]{10,150}$/.test(id))) throw new Error('Invalid uploaded photo ID.');
+          try {
+            const prepared=await callGas('prepareReportPhotoLinks',[reportId,photoIds],session);
+            if (!prepared?.success) throw new Error(prepared?.message||'Could not validate the uploaded photo.');
+          } catch (error) {
+            if (/REPORT_PHOTO_DIRECT_DISABLED/.test(error.message)) return {handled:false};
+            throw error;
+          }
+        }
         const result = direct(method,input,session,access);
         if (method !== 'getJurnalBootstrap' && method !== 'getDashboardData') {
           return { handled: true, result: await result };

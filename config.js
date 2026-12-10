@@ -45,12 +45,14 @@ window.REPORT_CONFIG = Object.freeze({
     "revokeReportAccess",
     "updateReportUserProfile",
     "getReportDirectGrant",
-    "getReportHomePhotos"
+    "getReportHomePhotos",
+    "prepareReportPhotoLinks"
   ],
   "connectTimeoutMs": 60000,
   "requestTimeoutMs": 180000,
   "directJournal": {
     "endpoint": "https://sdagemomrckgxkuorhxl.supabase.co/rest/v1/rpc/ntic_report_direct_journal",
-    "publicKey": "sb_publishable_FXZjXh0l0vJGM4YCUkFxlQ_xA5HXUD-"
+    "publicKey": "sb_publishable_FXZjXh0l0vJGM4YCUkFxlQ_xA5HXUD-",
+    "photoLinks": true
   }
 });

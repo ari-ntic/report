@@ -135,7 +135,8 @@
       const direct = await directJournal?.invoke(method,args,token);
       if (direct?.handled) return direct.result;
     } catch (error) {
-      if (/AUTH_(?:INVALID|EXPIRED|REQUIRED)|ACCESS_DENIED/.test(error.message)) window.ReportAuth.invalidate();
+      if (/AUTH_(?:INVALID|EXPIRED|REQUIRED)/.test(error.message) ||
+          (error.code !== 'PT403' && /ACCESS_DENIED/.test(error.message))) window.ReportAuth.invalidate();
       throw error;
     }
     const durableSubmission = method === 'submitJurnalEntry' && /^[A-Za-z0-9_-]{8,100}$/.test(args[7] || '');
