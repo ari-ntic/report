@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { PGlite } from './package/dist/index.js';
+const { PGlite } = await import(process.env.PGLITE_TEST_MODULE || './package/dist/index.js');
 
 const db = new PGlite();
 try {
@@ -38,7 +38,11 @@ try {
         ['trash-2', 'photo', 'visible-id', 'example-id', 'TRASH']]
     })]
   );
-  for (const file of ['001-direct-journal-foundation.sql', '002-direct-save-text.sql', '003-direct-read-page.sql', '004-staged-journal-api.sql']) {
+  for (const file of [
+    '001-direct-journal-foundation.sql','002-direct-save-text.sql','003-direct-read-page.sql',
+    '004-staged-journal-api.sql','005-direct-metadata.sql','006-direct-editor-followups.sql','008-direct-dashboard.sql',
+    '007-direct-editor-api.sql'
+  ]) {
     await db.exec(await readFile(new URL(file, import.meta.url), 'utf8'));
   }
   const [{ rows }] = (await db.exec(await readFile(new URL('test-direct-journal.sql', import.meta.url), 'utf8'))).slice(-1);
@@ -87,6 +91,50 @@ try {
   assert.deepEqual(permissions[0], { guest: false, user: false, server: true });
   await assert.rejects(db.query("select public.ntic_report_direct_journal($1,'submitJurnalEntry',$2)",
     [token, JSON.stringify([...args.slice(0, 5), [{ fileId: 'photo' }], args[5], 'with-photo-rejected'])]), { code: 'PT400' });
+  const direct = async (method, methodArgs, credential = token) => (await db.query(
+    'select public.ntic_report_direct_journal($1,$2,$3) as payload',
+    [credential,method,JSON.stringify(methodArgs)]
+  )).rows[0].payload;
+  assert.equal((await direct('getJournalPackage',['visible-id'])).report.nationality, '');
+  assert.equal((await direct('getFollowUpHistory',['visible-id'])).history[0].note, 'Confirmed');
+  assert.equal((await direct('getJournalPackage',['trashed-id'])).success,false);
+  const edit = {
+    entryId:'visible-id', urgency:'🟡 注意', date:'2026-11-26', category:'書類', note:'Edited report',
+    actions:[{id:'follow-id',note:'Edited follow-up'}], added:[{id:'extra-follow',date:'2026-11-27',note:'Added follow-up'}],
+    newPhotoIds:[],removedPhotos:[],removedActions:[],
+  };
+  assert.equal((await direct('saveJournalEditor',[edit])).success,true);
+  assert.equal((await direct('saveJournalEditor',[edit])).success,true);
+  assert.deepEqual((await direct('getJournalPackage',['visible-id'])).history.map(item=>item.note),['Edited follow-up','Added follow-up']);
+  assert.equal((await direct('getJournalPackage',['visible-id'])).report.catatan,'Edited report');
+  const action = ['visible-id','未対応','Returned','2026-11-28','status-follow'];
+  assert.equal((await direct('setEntryStatus',action)).newStatus,'未対応');
+  assert.equal((await direct('setEntryStatus',action)).alreadySaved,true);
+  const history = (await direct('getFollowUpHistory',['visible-id'])).history;
+  assert.deepEqual(history.map(item=>item.id),['follow-id','extra-follow','status-follow']);
+  assert.equal(history[2].authorName,'Writer');
+  assert.equal(history[2].actor,undefined);
+  const bootstrap = await direct('getJurnalBootstrap',[]);
+  assert.ok(bootstrap.dashboard.attentionList.some(item=>item.id==='visible-id'));
+  assert.notEqual(bootstrap.dashboard.latestReports[0].id,'trashed-id');
+  const recent = await direct('getRecentFollowUps',[]);
+  assert.equal(recent.entries[0].followUpId,'follow-id');
+  assert.equal(recent.entries[0].followAuthorName,'Writer');
+  assert.equal((await direct('getDashboardData',[])).latestReports[0].id,bootstrap.dashboard.latestReports[0].id);
+  await assert.rejects(direct('saveJournalEditor',[edit],'b'.repeat(64)),{code:'PT401'});
+  await assert.rejects(direct('trashJournalItem',['report','visible-id']),{code:'PT400'});
+  await assert.rejects(direct('saveJournalEditor',[{...edit,removedPhotos:['example-id']}]),{code:'PT400'});
+  await db.exec(await readFile(new URL('009-enable-browser-rpc.sql', import.meta.url),'utf8'));
+  await db.exec('set role anon');
+  await assert.rejects(direct('getJournalPackage',['visible-id'],'b'.repeat(64)),{code:'PT401'});
+  assert.equal((await direct('getJournalPackage',['visible-id'])).success,true);
+  await assert.rejects(db.query('select * from ntic_report_private.journal_store'),{code:'42501'});
+  await assert.rejects(db.query("select public.ntic_report_direct_issue_grant('x','x','x','admin',0)"),{code:'42501'});
+  await db.exec('reset role');
+  await db.query('select public.ntic_report_direct_revoke_grants($1,$2)',[null,'writer@example.invalid']);
+  await db.exec('set role anon');
+  await assert.rejects(direct('getJournalPackage',['visible-id']),{code:'PT401'});
+  await db.exec('reset role');
   console.log('Passed: permissions, revocation, duplicate-safe save, authorship, fingerprint, filters, dates, trash, and photo metadata.');
 } catch (error) {
   console.error(error.code, error.message, error.detail, error.where);

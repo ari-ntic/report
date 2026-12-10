@@ -8,6 +8,19 @@ create table if not exists ntic_report_private.direct_profiles (
 alter table ntic_report_private.direct_profiles enable row level security;
 revoke all on table ntic_report_private.direct_profiles from public, anon, authenticated;
 
+create table if not exists ntic_report_private.direct_preferences (
+  singleton boolean primary key check (singleton),
+  owner_email text not null
+);
+create table if not exists ntic_report_private.direct_nationalities (
+  name_key text primary key,
+  value text not null
+);
+alter table ntic_report_private.direct_preferences enable row level security;
+alter table ntic_report_private.direct_nationalities enable row level security;
+revoke all on table ntic_report_private.direct_preferences, ntic_report_private.direct_nationalities
+  from public, anon, authenticated;
+
 create or replace function ntic_report_private.report_cell_time(value jsonb, format text)
 returns text
 language sql
@@ -33,6 +46,10 @@ declare
   company_filter text;
   category_filter text;
   urgency_filter text;
+  report_filter text;
+  input_order boolean;
+  attention_only boolean;
+  completed_only boolean;
   requested_page integer := 1;
   result jsonb;
 begin
@@ -42,6 +59,10 @@ begin
   company_filter := lower(btrim(coalesce(p_filters->>'company','')));
   category_filter := lower(btrim(coalesce(p_filters->>'category','')));
   urgency_filter := btrim(coalesce(p_filters->>'urgency',''));
+  report_filter := coalesce(p_filters->>'reportId','');
+  input_order := coalesce(p_filters->>'order','')='input';
+  attention_only := p_filters->>'status' is not distinct from '未対応';
+  completed_only := p_filters->>'status' is not distinct from '完了';
   urgency_filter := case
     when strpos(urgency_filter,'緊急') > 0 then '緊急'
     when strpos(urgency_filter,'注意') > 0 then '注意'
@@ -61,6 +82,9 @@ begin
            ntic_report_private.report_cell_time(cell->14,'YYYY-MM-DD HH24:MI:SS') as recorded_at
     from jsonb_array_elements(data->'Jurnal') with ordinality as r(cell,pos)
     where pos > 1 and coalesce(cell->>13,'') <> ''
+      and (report_filter = '' or cell->>13 = report_filter)
+      and (not attention_only or btrim(cell->>7)='未対応')
+      and (not completed_only or btrim(cell->>7)='完了')
       and not exists(select 1 from removed where kind = 'report' and report_id = cell->>13)
       and (company_filter in ('','all','undefined') or lower(btrim(cell->>3)) = company_filter)
       and (category_filter in ('','all','undefined') or lower(btrim(cell->>4)) = category_filter)
@@ -75,15 +99,19 @@ begin
   ), page_meta as (
     select item_count, page_count, least(page_count,requested_page) as current_page from totals
   ), page_rows as (
-    select * from filtered
-    order by event_date collate "C" desc, recorded_at collate "C" desc, pos
+    select filtered.*, row_number() over (order by
+      case when attention_only then strpos(cell->>0,'緊急')>0 else false end desc,
+      (case when input_order then '' else event_date end) collate "C" desc, recorded_at collate "C" desc, pos) as view_rank
+    from filtered
+    order by view_rank
     limit 50 offset (select (current_page-1)*50 from page_meta)
   ), rendered as (
-    select row.pos, row.event_date, row.recorded_at,
+    select row.view_rank,
       jsonb_build_object(
         'id',row.id,'recordedAt',row.recorded_at,'tanggal',row.event_date,
         'urgensi',btrim(coalesce(row.cell->>0,'')),'nama',btrim(coalesce(row.cell->>2,'')),
         'perusahaan',btrim(coalesce(row.cell->>3,'')),'kategori',btrim(coalesce(row.cell->>4,'')),
+        'nationality',coalesce(nationality.value,''),
         'catatan',coalesce(row.cell->>5,''),'catatanFollowUp',coalesce(row.cell->>6,''),
         'status',btrim(coalesce(row.cell->>7,'')),'fotoUrls',photos.urls,
         'fotoUrl',coalesce(photos.urls->>0,''),'followHistory',
@@ -94,7 +122,10 @@ begin
       ) as entry
     from page_rows row
     left join ntic_report_private.direct_report_authors authors on authors.report_id = row.id
-    left join ntic_report_private.direct_profiles profile on profile.email = authors.actor_email
+    left join ntic_report_private.direct_profiles profile on profile.email = coalesce(authors.actor_email,
+      (select owner_email from ntic_report_private.direct_preferences where singleton))
+    left join ntic_report_private.direct_nationalities nationality
+      on nationality.name_key = lower(regexp_replace(upper(normalize(row.cell->>2,NFKC)), '[[:space:]・･.,''’`-]', '', 'g'))
     cross join lateral (
       select coalesce(jsonb_agg(clean.url order by clean.pos, clean.part),'[]'::jsonb) as urls
       from (
@@ -127,7 +158,7 @@ begin
     ) history
   )
   select jsonb_build_object(
-    'entries',coalesce((select jsonb_agg(entry order by event_date collate "C" desc,recorded_at collate "C" desc,pos) from rendered),'[]'::jsonb),
+    'entries',coalesce((select jsonb_agg(entry order by view_rank) from rendered),'[]'::jsonb),
     'totalEntries', item_count, 'totalPages',page_count,'currentPage',current_page,'pageSize',50)
     into result from page_meta;
   return result;
