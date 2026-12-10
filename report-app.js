@@ -1076,8 +1076,17 @@ function changeLanguage(lang) {
       .map(match => match.subject);
   }
 
+  function typedReportCompany(value) {
+    const fullName = normalizeSpaces(value);
+    const key = reportCompanyKey(fullName);
+    if (!/[\p{L}\p{N}]/u.test(key)) return null;
+    return { fullName, company: fullName, key, companyOnly: true, manualCompany: true };
+  }
+
   function reportSubjectSuggestion(subject) {
-    const detail = subject.companyOnly ? (currentLang === 'ja' ? '会社' : 'Company') : subject.company;
+    let detail = subject.company;
+    if (subject.manualCompany) detail = currentLang === 'ja' ? '入力した会社名を使う' : 'Use typed company name';
+    else if (subject.companyOnly) detail = currentLang === 'ja' ? '会社' : 'Company';
     return `<b>${escapeHtml(subject.fullName)}</b> <small class="company-tag">(${escapeHtml(detail)})</small>`;
   }
 
@@ -1275,7 +1284,7 @@ function changeLanguage(lang) {
 
       if (isCandNow && singleMatches[candidateFocus]) {
         const candidate = singleMatches[candidateFocus];
-        const needsConfirmation = candidate.companyOnly && singleMatches.length > 1;
+        const needsConfirmation = candidate.manualCompany || (candidate.companyOnly && singleMatches.length > 1);
         applySelectedCandidate(candidate);
         const noteText = document.getElementById('prevCatatan').innerText;
         if (!needsConfirmation && noteText && noteText !== '-') {
@@ -1473,6 +1482,7 @@ function changeLanguage(lang) {
 
     const companyKeys = new Map(reportCompanySubjects.map(subject => [subject.key, subject]));
     const chosenCompany = selectedPersonSingle?.companyOnly ? selectedPersonSingle : null;
+    if (chosenCompany?.manualCompany) companyKeys.set(chosenCompany.key, chosenCompany);
     for (let len = Math.min(10, parts.length - startIndex); len >= 1; len--) {
       const key = reportCompanyKey(parts.slice(startIndex, startIndex + len).join(' '));
       const company = companyKeys.get(key);
@@ -1553,6 +1563,12 @@ function changeLanguage(lang) {
         singleMatches = singleMatches.concat(companies.map(company => ({ ...company, queryTokenCount: len })));
         break;
       }
+    }
+
+    // Confirm an unlisted company explicitly before using it as the report subject.
+    if (!singleMatches.length && parts.length - startIndex >= 3) {
+      const company = typedReportCompany(parts[startIndex]);
+      if (company) singleMatches = [{ ...company, queryTokenCount: 1 }];
     }
 
     let queryKw = parts.slice(startIndex).join(" ");
@@ -1759,7 +1775,7 @@ function changeLanguage(lang) {
       parseAndPreviewSingle(inputVal);
       if (!selectedPersonSingle && singleMatches.length > 0) {
         const candidate = singleMatches[candidateFocus || 0];
-        const needsConfirmation = candidate.companyOnly && singleMatches.length > 1;
+        const needsConfirmation = candidate.manualCompany || (candidate.companyOnly && singleMatches.length > 1);
         applySelectedCandidate(candidate);
         if (needsConfirmation) return;
       }
@@ -1808,9 +1824,13 @@ function changeLanguage(lang) {
     }
 
     const matches = getFilteredCandidates(val).concat(getReportCompanyCandidates(val));
-    if (matches.length === 0) {
-      nameList.style.display = 'none';
-      return;
+    if (!matches.length) {
+      const company = typedReportCompany(val);
+      if (company) matches.push(company);
+      else {
+        nameList.style.display = 'none';
+        return;
+      }
     }
 
     matches.forEach((p) => {
