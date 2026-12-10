@@ -124,11 +124,20 @@
   const photoWrites = createReportTransport();
   const reportSaves = createReportTransport();
   const photoMethods = new Set(['uploadSinglePhoto', 'removePendingPhoto', 'checkDraftPhotos']);
+  const directJournal = window.createReportDirectTransport?.(config.directJournal,
+    (method, args, token) => reads.send(method, args, token));
 
   window.ReportAuth.setValidator((token,onSent)=>reads.send('getReportSession',[],token,onSent));
   window.ReportAuth.setAccessTransport?.((method,args,token)=>reads.send(method,args,token));
   async function invoke(method,args){
     const token=await window.ReportAuth.token();
+    try {
+      const direct = await directJournal?.invoke(method,args,token);
+      if (direct?.handled) return direct.result;
+    } catch (error) {
+      if (/AUTH_(?:INVALID|EXPIRED|REQUIRED)|ACCESS_DENIED/.test(error.message)) window.ReportAuth.invalidate();
+      throw error;
+    }
     const durableSubmission = method === 'submitJurnalEntry' && /^[A-Za-z0-9_-]{8,100}$/.test(args[7] || '');
     const durableUpload = method === 'uploadSinglePhoto';
     if (durableUpload) {

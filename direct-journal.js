@@ -1,0 +1,102 @@
+(() => {
+  'use strict';
+
+  const reportMethods = new Set([
+    'getJurnalBootstrap', 'getDashboardData', 'getJurnalPage', 'getRecentFollowUps',
+    'getJournalPackage', 'getFollowUpHistory', 'setEntryStatus', 'toggleEntryStatus',
+  ]);
+
+  function canRoute(method, args) {
+    if (reportMethods.has(method)) return true;
+    if (method === 'submitJurnalEntry') {
+      return /^[A-Za-z0-9_-]{8,100}$/.test(args[7] || '')
+        && Array.isArray(args[5]) && args[5].length === 0;
+    }
+    if (method !== 'saveJournalEditor' || !args[0]) return false;
+    const edit = args[0];
+    return [edit.newPhotoIds ?? [], edit.removedPhotos, edit.removedActions]
+      .every(items => Array.isArray(items) && items.length === 0);
+  }
+
+  window.createReportDirectTransport = (config, callGas, request = fetch) => {
+    let credential;
+    let exchange;
+    let disabledUntil = 0;
+    async function grant(session) {
+      if (credential?.session === session && credential.expiresAt > Date.now() + 5_000) return credential;
+      if (exchange?.session === session) return exchange.promise;
+      const promise = Promise.resolve().then(() => callGas('getReportDirectGrant', [], session))
+        .then(result => {
+          if (!/^[0-9a-f]{64}$/.test(result?.token || '') || !(result.expiresAt > Date.now())) {
+            throw new Error('AUTH_EXPIRED: Report access expired.');
+          }
+          credential = { ...result, session };
+          return credential;
+        }).finally(() => { if (exchange?.promise === promise) exchange = null; });
+      exchange = { session, promise };
+      return promise;
+    }
+
+    async function direct(method, args, session, access, retry = true) {
+      let response;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(),18_000);
+      try {
+        response = await request(config.endpoint, {
+          method: 'POST',
+          headers: { apikey: config.publicKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_token: access.token, p_method: method, p_args: args }),
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+      } catch (_) {
+        const failure = new Error('保存結果を確認できません。もう一度お試しください。 / Request result unconfirmed. Please retry.');
+        failure.code = 'REPORT_DIRECT_UNCONFIRMED';
+        throw failure;
+      } finally { clearTimeout(timer); }
+      const result = await response.json().catch(() => null);
+      if (response.ok && result !== null) return result;
+      if (retry && response.status === 401 && result?.code === 'PT401') {
+        if (credential === access) credential = null;
+        return direct(method,args,session,await grant(session),false);
+      }
+      const error = new Error(result?.message || 'Report request failed.');
+      error.code = result?.code;
+      throw error;
+    }
+
+    return {
+      async invoke(method,args,session) {
+        if (!config?.endpoint || !config?.publicKey || !canRoute(method,args) || Date.now() < disabledUntil) {
+          return { handled: false };
+        }
+        let access;
+        try {
+          access = await grant(session);
+        } catch (error) {
+          // The server explicitly says rollout is unavailable. No write has
+          // been sent. An auth/permission rejection never falls through.
+          if (/REPORT_DIRECT_DISABLED/.test(error.message)) {
+            disabledUntil = Date.now()+30_000;
+            return { handled: false };
+          }
+          throw error;
+        }
+        const input = method === 'saveJournalEditor'
+          ? [{ ...args[0], newPhotoIds: args[0].newPhotoIds || [] }] : args;
+        const result = direct(method,input,session,access);
+        if (method !== 'getJurnalBootstrap' && method !== 'getDashboardData') {
+          return { handled: true, result: await result };
+        }
+        const [journal, photos] = await Promise.all([
+          result,
+          callGas('getReportHomePhotos',[method === 'getJurnalBootstrap' && args[0] === true],session)
+        ]);
+        if (method === 'getDashboardData') return {handled:true,result:{...journal,...photos.dashboard}};
+        return {handled:true,result:{
+          ...journal, dashboard:{...journal.dashboard,...photos.dashboard},thumbnailPreviews:photos.thumbnailPreviews,
+        }};
+      }
+    };
+  };
+})();
