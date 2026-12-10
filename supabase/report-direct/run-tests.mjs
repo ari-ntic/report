@@ -135,6 +135,53 @@ try {
   await db.exec('set role anon');
   await assert.rejects(direct('getJournalPackage',['visible-id']),{code:'PT401'});
   await db.exec('reset role');
+  for (const file of [
+    '010-drive-photo-links.sql','011-save-report-photo-links.sql','012-direct-trash.sql',
+    '013-direct-editor-photo-links.sql','014-direct-photo-trash-api.sql'
+  ]) {
+    try { await db.exec(await readFile(new URL(file,import.meta.url),'utf8')); }
+    catch (error) { console.error(file,error.position,error.internalPosition);throw error; }
+  }
+  await db.query('select public.ntic_report_direct_issue_grant($1,$2,$3,$4,$5)',
+    [hash(token),hash('session'),'writer@example.invalid','member',Date.now()+60_000]);
+  const adminToken='f'.repeat(64);
+  await db.query('select public.ntic_report_direct_issue_grant($1,$2,$3,$4,$5)',
+    [hash(adminToken),hash('admin-session'),'admin@example.invalid','admin',Date.now()+60_000]);
+  const photoOne='test-photo-1101';
+  const photoTwo='test-photo-2202';
+  const photoPath=id=>'https://drive.google.com/file/d/'+id+'/view';
+  const stagedId='photo-test-report';
+  const photoArgs=['🟡 注意','Company','Company','書類','Photo fixture',[photoOne],'2026-11-28',stagedId];
+  await assert.rejects(direct('submitJurnalEntry',photoArgs),{code:'PT409'});
+  await db.query('select public.ntic_report_prepare_photo_links($1,$2,$3)',[stagedId,'writer@example.invalid',
+    JSON.stringify([{fileId:photoOne,url:photoPath(photoOne)}])]);
+  await assert.rejects(direct('submitJurnalEntry',photoArgs,adminToken),{code:'PT409'});
+  await assert.rejects(direct('submitJurnalEntry',[...photoArgs.slice(0,-1),'wrong-report-id']),{code:'PT409'});
+  let saved=await direct('submitJurnalEntry',photoArgs);
+  assert.deepEqual(saved.fotoUrls,[photoPath(photoOne)]);
+  assert.equal((await direct('submitJurnalEntry',photoArgs)).alreadySaved,true);
+  await db.query('select public.ntic_report_prepare_photo_links($1,$2,$3)',[stagedId,'writer@example.invalid',
+    JSON.stringify([{fileId:photoTwo,url:photoPath(photoTwo)}])]);
+  const withPhotoEdit={...edit,entryId:stagedId,actions:[],added:[],newPhotoIds:[photoTwo]};
+  assert.equal((await direct('saveJournalEditor',[withPhotoEdit])).success,true);
+  assert.equal((await direct('saveJournalEditor',[withPhotoEdit])).success,true);
+  assert.deepEqual((await direct('getJournalPackage',[stagedId])).photos.map(p=>p.id),[photoOne,photoTwo]);
+  assert.equal((await direct('updateReportDetail',[stagedId,'Updated text'])).success,true);
+  assert.equal((await direct('getJournalPackage',[stagedId])).report.catatan,'Updated text');
+  await assert.rejects(direct('trashJournalItem',['report',stagedId,'','test-trash-id']),{code:'PT403'});
+  assert.equal((await direct('trashJournalItem',['photo',stagedId,photoOne,'test-photo-trash'],adminToken)).success,true);
+  assert.deepEqual((await direct('getJournalPackage',[stagedId])).photos.map(p=>p.id),[photoTwo]);
+  assert.equal((await direct('trashJournalReports',[[stagedId],'test-trash-id'],adminToken)).results[0].success,true);
+  assert.equal((await direct('getJournalPackage',[stagedId])).success,false);
+  const item=(await direct('getJournalTrash',[])).items.find(item=>item.entryId===stagedId&&item.kind==='report');
+  assert.ok(item);
+  const child=(await direct('getJournalTrash',[])).items.find(item=>item.entryId===stagedId&&item.kind==='photo');
+  assert.equal(child.parentInTrash,true);
+  const restored=await direct('mutateJournalTrashBatch',['restore',[child.id,item.id]],adminToken);
+  assert.equal(restored.results.every(result=>result.success),true);
+  assert.deepEqual((await direct('getJournalPackage',[stagedId])).photos.map(p=>p.id),[photoOne,photoTwo]);
+  const {rows:locks}=await db.query('select public.ntic_report_protected_photo_links() as ids');
+  assert.deepEqual(locks[0].ids.sort(),[photoOne,photoTwo]);
   console.log('Passed: permissions, revocation, duplicate-safe save, authorship, fingerprint, filters, dates, trash, and photo metadata.');
 } catch (error) {
   console.error(error.code, error.message, error.detail, error.where);
