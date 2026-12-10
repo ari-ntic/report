@@ -88,7 +88,7 @@ begin
     set sheets = jsonb_set(journal.sheets,'{Jurnal}',(journal.sheets->'Jurnal') || jsonb_build_array(
           jsonb_build_array(p_urgency,event_key,p_name,p_company,p_category,p_note,'',report_status,
             '','','','','',p_request_id,jsonb_build_object('dateMillis',floor(extract(epoch from now_at)*1000)::bigint),fingerprint))),
-        revision = gen_random_uuid()::text,
+        revision = gen_random_uuid(),
         updated_at = now_at
     where singleton = journal.singleton;
     insert into ntic_report_private.direct_report_authors(report_id, actor_email)

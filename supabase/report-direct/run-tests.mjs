@@ -12,7 +12,7 @@ try {
     create schema ntic_report_private;
     revoke all on schema ntic_report_private from public, anon, authenticated;
     create table ntic_report_private.journal_store(
-      singleton boolean primary key, revision text not null,
+      singleton boolean primary key, revision uuid not null,
       sheets jsonb not null, updated_at timestamptz not null default now()
     );
   `);
@@ -22,7 +22,7 @@ try {
     { dateMillis: Date.parse(recorded) }, ''
   ];
   await db.query(
-    'insert into ntic_report_private.journal_store(singleton,revision,sheets) values (true,\'initial\',$1)',
+    'insert into ntic_report_private.journal_store(singleton,revision,sheets) values (true,gen_random_uuid(),$1)',
     [JSON.stringify({
       Jurnal: [
         Array(16).fill(''),
