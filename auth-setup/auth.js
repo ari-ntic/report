@@ -2,7 +2,8 @@
 (() => {
   'use strict';
   // Keep active Google-era Report sessions under their original key.
-  const sessionKey='nticReportSession';
+  const passwordPilot=new URLSearchParams(location.search).get('test')==='1';
+  const sessionKey=passwordPilot?'nticReportPasswordPilotSession':'nticReportSession';
   let token='',expires=0,waiters=[],validator,accessTransport,currentUser=null,accountOutsideHandler;
   let authStarted=false,restoreGeneration=0,restoreStartedAt=0,restoreDeadlineTimer=0,validatorWaitTimer=0;
   let pendingUsername='',pendingPassword='';
@@ -277,8 +278,8 @@
     box.setAuthView=next=>{
       const showLogin=next==='login';
       login.hidden=get('reportLoginLinks').hidden=get('reportLoginIntro').hidden=!showLogin;
-      if(showLogin)renderLegacyGoogle(get('reportLegacyGoogle'));
-      get('reportLegacyGoogle').hidden=!showLogin;
+      if(showLogin&&!passwordPilot)renderLegacyGoogle(get('reportLegacyGoogle'));
+      get('reportLegacyGoogle').hidden=!showLogin||passwordPilot;
       get('reportForgotPanel').hidden=next!=='reset';
       get('reportPendingStatus').hidden=next!=='pending';
     };
@@ -500,7 +501,7 @@
     document.getElementById('singleInput')?.focus();
     window.dispatchEvent(new CustomEvent('report-login',{detail:{email:user.email,username:user.username||user.email,role:user.role}}));
     accountMenu(user);
-    if(user.role==='admin'&&!user.username)enrollUsernameDialog();
+    if(!passwordPilot&&user.role==='admin'&&!user.username)enrollUsernameDialog();
     if(user.username)document.getElementById('reportEnrollmentStatus').textContent='Username: '+user.username;
   }
   function showPending(unconfirmed=false){

@@ -40,6 +40,7 @@ window.REPORT_CONFIG = Object.freeze({
     "getReportSession",
     "logoutReportSession",
     "requestReportAccess",
+    "loginReportUser",
     "enrollReportUsername",
     "listReportAccess",
     "decideReportAccess",
