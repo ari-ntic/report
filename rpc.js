@@ -95,7 +95,7 @@
       await connect();
       return new Promise((resolve, reject) => {
         const id = channel+'_'+(++nextId);
-        const authCall=method==='getReportSession'||method==='requestReportAccess';
+        const authCall=['getReportSession','requestReportAccess','loginReportUser','requestReportPasswordReset','resetReportPassword','enrollReportUsername','changeReportPassword'].includes(method);
         const configuredTimeout=authCall?(Number(config.authRequestTimeoutMs)||30000):Number(config.requestTimeoutMs)||180000;
         const timer = setTimeout(() => {
           pending.delete(id);
@@ -128,7 +128,7 @@
     (method, args, token) => reads.send(method, args, token));
 
   window.ReportAuth.setValidator((token,onSent)=>reads.send('getReportSession',[],token,onSent));
-  window.ReportAuth.setAccessTransport?.((method,args,token)=>reads.send(method,args,token));
+  window.ReportAuth.setAccessTransport?.((method,args,token,onSent)=>reads.send(method,args,token,onSent));
   async function invoke(method,args){
     const token=await window.ReportAuth.token();
     try {
