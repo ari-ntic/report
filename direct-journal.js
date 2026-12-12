@@ -114,7 +114,15 @@
             throw error;
           }
         }
-        const result = direct(method,input,session,access);
+        const bootstrap = method === 'getJurnalBootstrap';
+        const splitPhotos = bootstrap ? args[1] === true : method === 'getDashboardData' && args[0] === true;
+        const result = direct(method,splitPhotos ? [] : input,session,access);
+        if (splitPhotos) {
+          // Both requests start together. A slow or failed photo request cannot hold up the reports.
+          const photoPanel = Promise.resolve().then(() => callGas('getReportHomePhotos',[bootstrap && args[0] === true],session))
+            .then(value => ({ value }), error => ({ error }));
+          return { handled:true, result:{ ...await result, photoPanel } };
+        }
         if (method !== 'getJurnalBootstrap' && method !== 'getDashboardData') {
           return { handled: true, result: await result };
         }

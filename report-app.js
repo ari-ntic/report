@@ -625,7 +625,7 @@
   }, { once: true });
 
   window.addEventListener('report-login', function() {
-    mainLoadState.master = mainLoadState.todo = mainLoadState.journal = mainLoadState.followups = false;
+    mainLoadState.master = mainLoadState.todo = mainLoadState.journal = mainLoadState.followups = mainLoadState.photos = false;
     loadJurnalBootstrap();
     loadRecentFollowUps();
     google.script.run
@@ -803,7 +803,7 @@ function changeLanguage(lang) {
 
     if(dashboardDataReady)renderAttentionList(lastDashboardData.attentionList);
     if(recentFollowUpsLoaded)renderRecentFollowUps();
-    if(dashboardDataReady)renderPhotoGallery(lastDashboardData.latestPhotos);
+    if(dashboardDataReady && mainLoadState.photos)renderPhotoGallery(lastDashboardData.latestPhotos);
     if (mainLoadState.journal) warmMainMenus(); ['attentionEmptyMsg','activityEmptyMsg','photoEmptyMsg'].forEach(id=>{const e=document.getElementById(id);if(e&&['読み込み中…','Loading…','読み込み中… / Loading…'].includes(e.textContent.trim()))e.textContent=t.loading;});
 
     if (lastJurnalPageResult) {
@@ -2200,12 +2200,18 @@ function changeLanguage(lang) {
   }
 
 
-  function applyDashboardData(data, followUpsAlreadyRequested = false) {
+  function applyDashboardData(data, followUpsAlreadyRequested = false, photosPending = false) {
+    const previousPhotos = lastDashboardData.latestPhotos;
+    const previousPhotoCount = lastDashboardData.totalPhotos;
     dashboardDataReady=true;lastDashboardData = data || { attentionList: [], latestActivity: [], latestPhotos: [] };
+    if (photosPending) lastDashboardData = {...lastDashboardData,latestPhotos:previousPhotos,totalPhotos:previousPhotoCount};
     if (!followUpsAlreadyRequested) loadRecentFollowUps();
     renderAttentionList(lastDashboardData.attentionList);
     
-    renderPhotoGallery(lastDashboardData.latestPhotos);
+    if (!photosPending) {
+      renderPhotoGallery(lastDashboardData.latestPhotos);
+      markMainLoadReady('photos');
+    }
     if (Array.isArray(lastDashboardData.latestReports)) {
       latestTop5Summary = lastDashboardData.latestReports;
       renderSummaryTable(latestTop5Summary);
@@ -2213,6 +2219,27 @@ function changeLanguage(lang) {
   }
 
   let jurnalRequestSequence = 0;
+  let dashboardRequestSequence = 0;
+
+  function showDashboardPhotoError() {
+    const error = escapeHtml(i18n[currentLang].loadError || i18n[currentLang].errServer);
+    document.getElementById('photoGallery').innerHTML =
+      '<div class="photo-empty" style="grid-column:1 / -1;">'+error+'</div>';
+  }
+
+  function finishDashboardPhotos(photoPanel, sequence, preloadThumbnails = false) {
+    void photoPanel.then(({value}) => {
+      if (sequence !== dashboardRequestSequence) return;
+      if (value?.dashboard) {
+        if (preloadThumbnails) primeReportThumbnails(value);
+        Object.assign(lastDashboardData,value.dashboard);
+        renderPhotoGallery(lastDashboardData.latestPhotos);
+      } else if (!lastDashboardData.latestPhotos?.length) {
+        showDashboardPhotoError();
+      }
+      markMainLoadReady('photos');
+    });
+  }
   function applyJurnalPageData(result, isFilterActive) {
     lastJurnalPageResult = result;
     currentPage = result.currentPage;
@@ -2227,40 +2254,56 @@ function changeLanguage(lang) {
 
   function loadJurnalBootstrap() {
     const requestSequence = ++jurnalRequestSequence;
+    const dashboardSequence = ++dashboardRequestSequence;
     google.script.run
       .withSuccessHandler(function(result) {
-        if (requestSequence !== jurnalRequestSequence) return;
         if (result.today) {
           serverToday = result.today;
           if (!eventDateValue) eventDateValue = serverToday;
           renderEventDate();
         }
-        primeReportThumbnails(result);
-        applyDashboardData(result.dashboard, true);
+        if (dashboardSequence === dashboardRequestSequence) {
+          if (result.photoPanel) {
+            applyDashboardData(result.dashboard,true,true);
+            finishDashboardPhotos(result.photoPanel,dashboardSequence,true);
+          } else {
+            primeReportThumbnails(result);
+            applyDashboardData(result.dashboard,true);
+          }
+        }
+        if (requestSequence !== jurnalRequestSequence) return;
         applyJurnalPageData(result.jurnalPage, false);
         primeReportPage(result.jurnalPage);
         markMainLoadReady("journal");
       })
       .withFailureHandler(function(err) {
         console.error('getJurnalBootstrap failed:', err);
-        if (requestSequence !== jurnalRequestSequence) return;
-        loadDashboard(true);
-        loadJurnalPage();
+        if (dashboardSequence === dashboardRequestSequence) loadDashboard(true);
+        if (requestSequence === jurnalRequestSequence) loadJurnalPage();
       })
-      .getJurnalBootstrap(true);
+      .getJurnalBootstrap(true, true);
   }
 
   function loadDashboard(followUpsAlreadyRequested = false) {
     invalidateMenuData();
     galleryPageCache = {};
+    const sequence = ++dashboardRequestSequence;
     google.script.run
       .withSuccessHandler(function(data) {
-        applyDashboardData(data, followUpsAlreadyRequested);
+        if (sequence !== dashboardRequestSequence) return;
+        const {photoPanel,...dashboard} = data || {};
+        applyDashboardData(dashboard,followUpsAlreadyRequested,!!photoPanel);
+        if (photoPanel) finishDashboardPhotos(photoPanel,sequence);
       })
       .withFailureHandler(function(err) {
-        console.error('getDashboardData failed:', err);const failed=escapeHtml(i18n[currentLang].loadError||i18n[currentLang].errServer);document.getElementById('attentionList').innerHTML='<div class="attention-empty">'+failed+'</div>';document.getElementById('photoGallery').innerHTML='<div class="photo-empty" style="grid-column:1 / -1;">'+failed+'</div>';
+        if (sequence !== dashboardRequestSequence) return;
+        console.error('getDashboardData failed:', err);
+        const failed = escapeHtml(i18n[currentLang].loadError || i18n[currentLang].errServer);
+        document.getElementById('attentionList').innerHTML = '<div class="attention-empty">'+failed+'</div>';
+        showDashboardPhotoError();
+        markMainLoadReady('photos');
       })
-      .getDashboardData();
+      .getDashboardData(true);
   }
 
   function renderAttentionList(list) {
@@ -3745,7 +3788,7 @@ function setupMobilePanelLayout() {
   function apply() {
     if (media.matches) nodes.forEach(node => layout.appendChild(node));
     else nodes.forEach((node, i) => homes[i].after(node));
-    if (dashboardDataReady) renderPhotoGallery(lastDashboardData.latestPhotos);
+    if (dashboardDataReady && mainLoadState.photos) renderPhotoGallery(lastDashboardData.latestPhotos);
   }
   media.addEventListener('change', apply);
   apply();
@@ -4398,7 +4441,7 @@ let menuLoadWakeTimer=null;
 const galleryPreparedAt=new Map();
 const reportPageCache=new Map();
 let todoPreparedAt=0;
-const mainLoadState={master:false,todo:false,journal:false,followups:false};
+const mainLoadState={master:false,todo:false,journal:false,followups:false,photos:false};
 function enqueueMenuLoad(key,priority,run,valid=()=>true) {
   const existing=menuLoadJobs.get(key);
   if(existing){existing.priority=Math.max(existing.priority,priority);existing.valid=valid;pumpMenuLoads();return existing.promise;}
