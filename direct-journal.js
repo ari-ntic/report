@@ -74,9 +74,27 @@
       throw error;
     }
 
+    async function cachedPhotos( access, ids, home) {
+      if (!config.thumbnailEndpoint) return null;
+      try {
+        const response = await request(config.thumbnailEndpoint, {
+          method:'POST', headers:{apikey:config.publicKey,'Content-Type':'application/json'},
+          body:JSON.stringify({p_token:access.token,p_ids:ids,p_home:home}),
+          cache:'no-store',signal:AbortSignal.timeout(4000),
+        });
+        return response.ok ? await response.json() : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
     return {
       async invoke(method,args,session) {
-        if (!config?.endpoint || !config?.publicKey || !canRoute(method,args,config.photoLinks===true) || Date.now() < disabledUntil) {
+        const thumbnailBatch = method === 'getPhotoThumbnails' && config?.thumbnailEndpoint &&
+          Array.isArray(args[0]) && args[0].length>0 && args[0].length<=4 &&
+          args[0].every(id => typeof id==='string' && /^[A-Za-z0-9_-]{10,150}$/.test(id));
+        if (!config?.endpoint || !config?.publicKey ||
+          (!thumbnailBatch && !canRoute(method,args,config.photoLinks===true)) || Date.now() < disabledUntil) {
           return { handled: false };
         }
         let access;
@@ -90,6 +108,12 @@
             return { handled: false };
           }
           throw error;
+        }
+        if (thumbnailBatch) {
+          const hits = (await cachedPhotos(access,args[0],false))?.thumbnailPreviews || {};
+          const misses = args[0].filter(id => !Object.hasOwn(hits,id));
+          const fallback = misses.length ? await callGas(method,[misses],session) : {};
+          return {handled:true,result:{...hits,...fallback}};
         }
         let input = method === 'saveJournalEditor'
           ? [{ ...args[0], newPhotoIds: args[0].newPhotoIds || [] }] : args;
@@ -119,7 +143,9 @@
         const result = direct(method,splitPhotos ? [] : input,session,access);
         if (splitPhotos) {
           // Both requests start together. A slow or failed photo request cannot hold up the reports.
-          const photoPanel = Promise.resolve().then(() => callGas('getReportHomePhotos',[bootstrap && args[0] === true],session))
+          const photoPanel = cachedPhotos(access,[],true)
+            .then(cached => cached?.dashboard ? cached :
+              callGas('getReportHomePhotos',[bootstrap && args[0] === true],session))
             .then(value => ({ value }), error => ({ error }));
           return { handled:true, result:{ ...await result, photoPanel } };
         }

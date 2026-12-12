@@ -4542,7 +4542,10 @@ async function prepareMainMenus() {
   try {
     const firstGallery = await getPreparedGalleryPage(1, 50, valid);
     if (!valid()) return;
-    void warmGalleryThumbnails(firstGallery,valid);
+    await warmGalleryThumbnails(firstGallery,valid);
+    if (!valid()) return;
+    await warmGalleryOriginals(firstGallery,valid);
+    if (!valid()) return;
     const filters = { company: 'ALL', category: 'ALL', urgency: 'ALL', search: '', page: 1 };
     const firstReportPage = await getPreparedReportPage(filters, 45, valid);
     if (!valid()) return;
@@ -4550,6 +4553,7 @@ async function prepareMainMenus() {
     if (firstReportPage?.totalPages > 1) {
       await getPreparedReportPage({ ...filters, page: 2 }, 30, valid);
     }
+    if (valid() && firstGallery?.totalPages > 1) await getPreparedGalleryPage(2,20,valid);
   } catch (_) { /* Opening a menu can retry its data request. */ }
 }
 
@@ -4568,6 +4572,18 @@ async function warmGalleryThumbnails(result, valid) {
         if (window.ReportAuth?.hasVerifiedSession()) rememberReportThumbnails(previews);
       },valid);
     } catch (_) { return; }
+  }
+}
+
+async function warmGalleryOriginals(result, valid) {
+  const network = navigator.connection;
+  if (network?.saveData || /2g$/.test(network?.effectiveType || '')) return;
+  const ids = [...new Set((result?.photos || []).slice(0,2)
+    .map(photo => reportThumbnailFileId(photo.fotoUrl)).filter(Boolean))];
+  for (const id of ids) {
+    if (!valid()) return;
+    try { await fetchOriginalViewerPhoto(id,30,valid); }
+    catch (_) { /* The viewer can retry when the photo is opened. */ }
   }
 }
 

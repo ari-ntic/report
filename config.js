@@ -59,6 +59,7 @@ window.REPORT_CONFIG = Object.freeze({
   "requestTimeoutMs": 180000,
   "directJournal": {
     "endpoint": "https://sdagemomrckgxkuorhxl.supabase.co/rest/v1/rpc/ntic_report_direct_journal",
+    "thumbnailEndpoint": "https://sdagemomrckgxkuorhxl.supabase.co/rest/v1/rpc/ntic_report_cached_thumbnails",
     "publicKey": "sb_publishable_FXZjXh0l0vJGM4YCUkFxlQ_xA5HXUD-",
     "photoLinks": true
   }
