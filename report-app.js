@@ -313,10 +313,23 @@
 
   function primeReportThumbnails(result) {
     reportThumbnailBatchAvailable = Object.hasOwn(result, 'thumbnailPreviews');
-    for (const [id, preview] of Object.entries(result.thumbnailPreviews || {})) {
+    rememberReportThumbnails(result.thumbnailPreviews);
+  }
+
+  function trimReportThumbnailCache() {
+    if (reportThumbnailRequests.size <= 48) return;
+    for (const [id, entry] of reportThumbnailRequests) {
+      if (reportThumbnailRequests.size <= 48) break;
+      if (entry.settled) reportThumbnailRequests.delete(id);
+    }
+  }
+
+  function rememberReportThumbnails(previews) {
+    for (const [id, preview] of Object.entries(previews || {})) {
       if (reportThumbnailRequests.has(id) || !preview?.mimeType?.startsWith('image/') || !preview.base64) continue;
       reportThumbnailRequests.set(id, {promise: Promise.resolve(reportThumbnailSource(preview)), settled: true});
     }
+    trimReportThumbnailCache();
   }
 
   function reportThumbnailFileId(url) {
@@ -346,12 +359,7 @@
     promise.then(source => {
       if (!source) { discard(); return; }
       entry.settled = true;
-      if (reportThumbnailRequests.size > 48) {
-        for (const [key, item] of reportThumbnailRequests) {
-          if (reportThumbnailRequests.size <= 48) break;
-          if (item.settled) reportThumbnailRequests.delete(key);
-        }
-      }
+      trimReportThumbnailCache();
     }, discard);
     return promise;
   }
@@ -4532,9 +4540,9 @@ async function prepareMainMenus() {
   if (!valid()) return;
 
   try {
-    // Keep the first gallery page ready without fetching full-size photos.
-    await getPreparedGalleryPage(1, 50, valid);
+    const firstGallery = await getPreparedGalleryPage(1, 50, valid);
     if (!valid()) return;
+    void warmGalleryThumbnails(firstGallery,valid);
     const filters = { company: 'ALL', category: 'ALL', urgency: 'ALL', search: '', page: 1 };
     const firstReportPage = await getPreparedReportPage(filters, 45, valid);
     if (!valid()) return;
@@ -4543,6 +4551,24 @@ async function prepareMainMenus() {
       await getPreparedReportPage({ ...filters, page: 2 }, 30, valid);
     }
   } catch (_) { /* Opening a menu can retry its data request. */ }
+}
+
+async function warmGalleryThumbnails(result, valid) {
+  if (!reportThumbnailBatchAvailable || !valid()) return;
+  const limit = window.matchMedia('(max-width: 720px)').matches ? 8 : 12;
+  const ids = [...new Set((result?.photos || []).slice(0,limit)
+    .map(photo => reportThumbnailFileId(photo.fotoUrl)).filter(Boolean))];
+  for (let offset = 0; offset < ids.length && valid(); offset += 4) {
+    const batch = ids.slice(offset,offset+4);
+    try {
+      await enqueueMenuLoad('warm-gallery-thumbnails:'+batch.join(','),35,async () => {
+        const missing = batch.filter(id => !reportThumbnailRequests.has(id));
+        if (!missing.length) return;
+        const previews = await menuRpc('getPhotoThumbnails',missing);
+        if (window.ReportAuth?.hasVerifiedSession()) rememberReportThumbnails(previews);
+      },valid);
+    } catch (_) { return; }
+  }
 }
 
 async function warmGallerySteps(result) {
