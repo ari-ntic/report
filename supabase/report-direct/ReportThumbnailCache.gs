@@ -4,7 +4,7 @@ function reportCacheSupabaseThumbnails_(previews,revision,dashboard) {
   for(const [id,preview] of Object.entries(previews||{})) {
     if (/^[A-Za-z0-9_-]{10,150}$/.test(id) && preview?.thumbnail===true &&
         /^image\/(jpeg|png|webp|gif)$/.test(preview.mimeType||'') &&
-        preview.base64 && preview.base64.length<=100000) {
+        preview.base64 && preview.base64.length<=533336) {
       thumbnails[id]={mimeType:preview.mimeType,base64:preview.base64};
     }
   }
@@ -35,7 +35,7 @@ function seedReportThumbnailCache() {
           if(!preview)continue;
           const type=preview.getContentType();
           const bytes=preview.getBytes();
-          if(!/^image\/(jpeg|png|webp|gif)$/.test(type||'')||bytes.length>75000)continue;
+          if(!/^image\/(jpeg|png|webp|gif)$/.test(type||'')||bytes.length>400000)continue;
           batch[id]={mimeType:type,base64:Utilities.base64Encode(bytes),thumbnail:true};
           cached++;
         } catch (_) { /* Report still uses the existing Drive path for a cache miss. */ }
