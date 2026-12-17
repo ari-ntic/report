@@ -3857,7 +3857,14 @@ function updateTerminologyLabels() {
   [t.thUrgency,t.thNameComp,t.thCategory,t.thDetail].forEach((text,i) => { if (headers[i]) headers[i].textContent = text; });
   document.querySelectorAll('.btn-label-see-all span').forEach(el => {
     const action = el.parentElement.getAttribute('onclick') || '';
-    const icon = action.includes('openTodoModal') ? '📝' : /openReportsModal|openReportPanelFeed/.test(action) ? '📋' : '🖼️';
+    const icons = {
+      "openReportPanelFeed('attention')": '🔔',
+      "openReportPanelFeed('followups')": '📝',
+      'openReportsModal()': '📋',
+      'openTodoModal()': '📝',
+      'openGalleryModal()': '🖼️'
+    };
+    const icon = icons[action] || '🖼️';
     el.textContent = icon + ' ' + t.btnSeeAll.replace('🖼️ ', '');
   });
   ['btnSubmitSingle','btnSubmitMulti'].forEach(id => { document.getElementById(id).title = t.saveHint; });
