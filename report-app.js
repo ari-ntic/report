@@ -766,7 +766,8 @@ function changeLanguage(lang) {
     document.getElementById('lblMultiNote').innerText = t.lblMultiNote;
     document.getElementById('noteInput').placeholder = t.phMultiNote;
     document.getElementById('btnTextMulti').innerText = t.btnSubmitMulti;
-    document.getElementById('lblRecentTitle').innerText = t.lblRecentTitle;
+    updateReportsFeedTitle();
+    document.querySelectorAll('.report-panel-see-all span').forEach(label => { label.textContent = t.seeAll || (currentLang === 'ja' ? 'すべてを見る' : 'See all'); });
     document.getElementById('lblSummaryTitle').innerText = t.lblSummaryTitle;
 
     document.querySelectorAll('.btn-label-see-all span').forEach(span => {
@@ -2317,6 +2318,7 @@ function changeLanguage(lang) {
   function renderAttentionList(list) {
     const t = i18n[currentLang];
     const el = document.getElementById('attentionList');
+    list = (list || []).slice(0, reportPanelDesktop.matches ? 10 : 5);
     if (!list || list.length === 0) {
       el.innerHTML = `<div class="attention-empty">${escapeHtml(t.attentionEmpty)}</div>`;
       return;
@@ -3352,10 +3354,29 @@ function changeLanguage(lang) {
     openPhotoViewer(photos, idx);
   }
 
-  function openReportsModal(resetFilters = true) {
+  let reportsFeed = '';
+  const reportPanelDesktop = window.matchMedia('(min-width: 1001px)');
+
+  function setReportsFeed(feed) {
+    reportsFeed = feed === 'attention' || feed === 'followups' ? feed : '';
+    updateReportsFeedTitle();
+  }
+
+  function updateReportsFeedTitle() {
+    const language = i18n[currentLang];
+    document.getElementById('lblRecentTitle').textContent = reportsFeed === 'attention'
+      ? language.attentionTitle : reportsFeed === 'followups' ? language.activityTitle : language.lblRecentTitle;
+  }
+
+  function openReportPanelFeed(feed) {
+    openReportsModal(true, feed);
+  }
+
+function openReportsModal(resetFilters = true, feed) {
     changeMenuIntent();
-    if (resetFilters) resetAllFilters();
     const rModal = document.getElementById('reportsModalOverlay');
+    setReportsFeed(feed === undefined && !resetFilters && rModal.classList.contains('is-open') ? reportsFeed : feed);
+    if (resetFilters) resetAllFilters();
     rModal.classList.add('is-open');
     prepareReportsModal();
   }
@@ -3367,6 +3388,7 @@ function changeLanguage(lang) {
     warmMainMenus();
     const rModal = document.getElementById('reportsModalOverlay');
     rModal.classList.remove('is-open');
+    setReportsFeed('');
     syncReportsScrollLock();if(reportsPreviousFocus&&reportsPreviousFocus.isConnected)reportsPreviousFocus.focus({preventScroll:true});
   }
 
@@ -3541,10 +3563,15 @@ function changeLanguage(lang) {
     changeMenuIntent();
     const catSelect=document.getElementById('filterCategory');
     const filters={company:document.getElementById('filterCompany').value,category:catSelect?catSelect.value:'ALL',urgency:currentUrgencyFilter,search:currentSearchTerm,page:currentPage};
-    const isFilterActive=filters.company!=='ALL'||filters.category!=='ALL'||filters.urgency!=='ALL'||filters.search!=='';
+    if (reportsFeed === 'attention') filters.status = '未対応';
+    if (reportsFeed === 'followups') filters.feed = 'followups';
+    const isFilterActive=Boolean(reportsFeed)||filters.company!=='ALL'||filters.category!=='ALL'||filters.urgency!=='ALL'||filters.search!=='';
     document.getElementById('countBadge').innerText='...';
     getPreparedReportPage(filters).then(result=>{
       if(requestSequence!==jurnalRequestSequence||epoch!==menuDataEpoch||!result)return;
+      if ((filters.feed && result.feed !== filters.feed) || (filters.status && result.status !== filters.status)) {
+        throw new Error('Could not load the selected report list.');
+      }
       reportsLoading=false;
       applyJurnalPageData(result,isFilterActive);
       syncReportSelection();
@@ -3552,7 +3579,7 @@ function changeLanguage(lang) {
       warmReportNext(result,filters);
     }).catch(err=>{
       if(requestSequence!==jurnalRequestSequence)return;
-      reportsLoading=false;reportsPageEntries=[];resetReportSelection(false);
+      reportsLoading=false;reportsPageEntries=[];resetReportSelection(false);updateReportsControls();
       document.getElementById('recentTableBody').innerHTML='<tr><td colspan="4">'+escapeHtml(i18n[currentLang].errServer)+'</td></tr>';
       console.error('getJurnalPage failed:',err);
     });
@@ -3684,7 +3711,8 @@ function renderRecentFollowUps() {
     showRecentFollowUpMessage(revisionT().historyEmpty);
     return;
   }
-  container.innerHTML = recentFollowUpEntries.map(item => {
+  const visibleEntries = recentFollowUpEntries.slice(0, reportPanelDesktop.matches ? 10 : 5);
+  container.innerHTML = visibleEntries.map(item => {
     const date = item.tanggal || ''; // tanggal laporan; tanggal follow-up tetap di riwayat bawah catatan
     const author = item.authorName ? '<span class="activity-item-author">' + escapeHtml(authorText(item.authorName, false)) + '</span>' : '';
     const status = item.followStatus === '完了' ? revisionT().done : item.followStatus === '未対応' ? revisionT().pending : '';
@@ -3692,15 +3720,20 @@ function renderRecentFollowUps() {
       '</strong><span class="activity-item-date">' + escapeHtml(date) + author + '</span></div>' +
       '<div class="company-cell">' + escapeHtml(item.perusahaan || '') + '</div>' +
       '<div class="activity-report-note">' + escapeHtml(item.catatan || '') + '</div>' +
-      '<div class="activity-item-note-clean">' + escapeHtml(item.followNote) + '</div>' +
+      '<div class="activity-item-note-clean">' + escapeHtml(item.followNote || '') + '</div>' +
 
       '<div class="recent-follow-up-footer"><span>' + escapeHtml(status) + '</span>' +
       '<button type="button" class="report-history-link" title="' + escapeHtml(revisionT().records) + '" aria-label="' + escapeHtml(revisionT().records) +
       '" onclick="openFollowUpModalById(\'' + escapeHtml(item.id) + '\')">↪</button></div></div>';
   }).join('');
   setupRecentFollowUpNameTruncation(container);
-  Array.from(container.children).forEach((card,index)=>appendCardHistory(card,recentFollowUpEntries[index]));
+  Array.from(container.children).forEach((card,index)=>appendCardHistory(card,visibleEntries[index]));
 }
+
+reportPanelDesktop.addEventListener('change', () => {
+  if (dashboardDataReady) renderAttentionList(lastDashboardData.attentionList);
+  if (recentFollowUpsLoaded) renderRecentFollowUps();
+});
 
 function setupTodoScrollHandoff() {
   const list = document.getElementById('todoListItems');

@@ -8,7 +8,7 @@
   const HOME_RETURN_CLOSERS = new Set(['closeReportsModal','closeGalleryModal','closeTodoModal','closePhotoViewer']);
 
   const FILTER_KEYS = ['company', 'category', 'urgency', 'search'];
-  const MANAGED_KEYS = ['view', 'pageNo', 'id', 'photoSource', 'photoPage', ...FILTER_KEYS];
+  const MANAGED_KEYS = ['view', 'pageNo', 'id', 'photoSource', 'photoPage', 'feed', ...FILTER_KEYS];
   let activePhotoRoute = { source: 'entry', pageNo: 1 };
 
   function isOpen(el) {
@@ -37,13 +37,13 @@
 
     const reportOverlay = document.getElementById('packageManagerOverlay');
     if (isOpen(reportOverlay) && typeof packageEntry !== 'undefined' && packageEntry && packageEntry.id) {
-      return Object.assign({ view: 'report', id: packageEntry.id, pageNo: typeof currentPage !== 'undefined' ? currentPage || 1 : 1 }, readFilters());
+      return Object.assign({ view: 'report', id: packageEntry.id, pageNo: typeof currentPage !== 'undefined' ? currentPage || 1 : 1 }, readFilters(), { feed: typeof reportsFeed === 'undefined' ? '' : reportsFeed });
     }
     if (isOpen(document.getElementById('galleryModalOverlay'))) {
       return { view: 'photos', pageNo: typeof galleryCurrentPage !== 'undefined' ? galleryCurrentPage || 1 : 1 };
     }
     if (isOpen(document.getElementById('reportsModalOverlay'))) {
-      return Object.assign({ view: 'reports', pageNo: typeof currentPage !== 'undefined' ? currentPage || 1 : 1 }, readFilters());
+      return Object.assign({ view: 'reports', pageNo: typeof currentPage !== 'undefined' ? currentPage || 1 : 1 }, readFilters(), { feed: typeof reportsFeed === 'undefined' ? '' : reportsFeed });
     }
     if (isOpen(document.getElementById('todoModalOverlay'))) return { view: 'todo' };
     return { view: 'home' };
@@ -58,6 +58,7 @@
     if (route.view === 'photo' && route.photoSource && route.photoSource !== 'entry') url.searchParams.set('photoSource', route.photoSource);
     if (route.view === 'photo' && route.photoSource === 'gallery' && route.photoPage > 1) url.searchParams.set('photoPage', String(route.photoPage));
     if (route.view === 'reports' || route.view === 'report') {
+      if (route.feed) url.searchParams.set('feed', route.feed);
       FILTER_KEYS.forEach(key => {
         const value = cleanFilter(route[key]);
         if (value) url.searchParams.set(key, value);
@@ -230,11 +231,13 @@
     else if (typeof currentUrgencyFilter !== 'undefined') currentUrgencyFilter = urgency;
   }
 
-  async function openReport(id) {
+  async function openReport(id, params, pageNo) {
     /* Validate the linked report first so a bad ID can fall back to the report list. */
     const found = await menuRpc('getJournalPackage', id);
     if (!found || found.success !== true) return false;
-    openReportsModal(false);
+    openReportsModal(false, params.get('feed'));
+    if (typeof currentPage !== 'undefined') currentPage = pageNo;
+    if (params.has('feed')) loadJurnalPage(true);
     if (typeof window.openPackageManagerFromRoute !== 'function') {
       throw new Error('Report editor entry point unavailable');
     }
@@ -249,7 +252,7 @@
 
   function openReportsFallback(params, pageNo) {
     applyFilters(params);
-    openReportsModal(false);
+    openReportsModal(false, params.get('feed'));
     if (typeof currentPage !== 'undefined') currentPage = pageNo || 1;
     loadJurnalPage(true);
   }
@@ -301,7 +304,7 @@
       closeViewsForNavigation();
       if (view === 'report') {
         applyFilters(params);
-        const opened = id ? await openReport(id) : false;
+        const opened = id ? await openReport(id, params, pageNo) : false;
         if (!opened) openReportsFallback(params, pageNo);
       } else if (view === 'photo') {
         let opened = false;
@@ -325,7 +328,7 @@
         if (!opened) openPhotosFallback(photoSource === 'gallery' ? photoPage : 1);
       } else if (view === 'reports') {
         applyFilters(params);
-        openReportsModal(false);
+        openReportsModal(false, params.get('feed'));
         if (typeof currentPage !== 'undefined') currentPage = pageNo;
         loadJurnalPage(true);
       } else if (view === 'photos') {
@@ -389,4 +392,3 @@
   window.addEventListener('report-login', () => { if (new URLSearchParams(window.location.search).has('view')) { routeHandled = false; routeApplying = false; window.setTimeout(applyAddressRoute, 0); } }); window.addEventListener('popstate', () => { routeHandled = false; routeApplying = false; applyAddressRoute(); });
   if (new URLSearchParams(window.location.search).has('view')) window.setTimeout(() => { const loginOverlay = document.getElementById('reportLogin'); if (!routeHandled && !isOpen(loginOverlay)) applyAddressRoute(); }, 1200);
 })();
-
