@@ -152,10 +152,17 @@
     <div class="card" id="attentionPanel" style="flex: 1; display: flex; flex-direction: column; min-height: 280px; max-height: 420px;">
       <div class="side-panel-title report-panel-heading">
         <span id="lblAttentionTitle">🔔 要対応一覧</span>
-        <button type="button" class="btn-header-see-all report-panel-see-all" onclick="openReportPanelFeed('attention')"><span>すべてを見る</span></button>
+        <button type="button" class="btn-gallery-mode btn-header-see-all btn-label-see-all" onclick="openReportPanelFeed('attention')" title="すべての要対応報告を見る / See all reports that need follow-up">
+          <span>📋 すべてを見る</span>
+        </button>
       </div>
       <div class="attention-list" id="attentionList" style="flex: 1; overflow-y: auto;">
         <div class="attention-empty" id="attentionEmptyMsg">読み込み中…</div>
+      </div>
+      <div class="panel-bottom-actions">
+        <button type="button" class="btn-gallery-mode btn-bottom-see-all btn-label-see-all" onclick="openReportPanelFeed('attention')" title="すべての要対応報告を見る / See all reports that need follow-up">
+          <span>📋 すべてを見る</span>
+        </button>
       </div>
     </div>
 
@@ -163,10 +170,17 @@
     <div class="card" id="activityPanel" style="flex: 1; display: flex; flex-direction: column; min-height: 280px; max-height: 420px;">
       <div class="side-panel-title report-panel-heading">
         <span id="lblActivityTitle">📝 最近の対応</span>
-        <button type="button" class="btn-header-see-all report-panel-see-all" onclick="openReportPanelFeed('followups')"><span>すべてを見る</span></button>
+        <button type="button" class="btn-gallery-mode btn-header-see-all btn-label-see-all" onclick="openReportPanelFeed('followups')" title="すべての対応報告を見る / See all reports with follow-ups">
+          <span>📋 すべてを見る</span>
+        </button>
       </div>
       <div class="activity-list" id="activityList" style="flex: 1; overflow-y: auto;">
         <div class="activity-empty" id="activityEmptyMsg">読み込み中…</div>
+      </div>
+      <div class="panel-bottom-actions">
+        <button type="button" class="btn-gallery-mode btn-bottom-see-all btn-label-see-all" onclick="openReportPanelFeed('followups')" title="すべての対応報告を見る / See all reports with follow-ups">
+          <span>📋 すべてを見る</span>
+        </button>
       </div>
     </div>
   </div>
@@ -647,7 +661,7 @@
 </div>
 
 
-<script src="report-app.js?v=18"></script>
+<script src="report-app.js?v=19"></script>
 
   <script src="editor-photo-upload.js?v=3"></script>
   <script src="share-links.js?v=15"></script>
@@ -2636,9 +2650,6 @@ body { background-color:#eff6ff !important; }
 </script>
 <style>
 .report-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:6px; }
-#attentionPanel .report-panel-see-all, #activityPanel .report-panel-see-all {
-  display:inline-flex !important; flex:none; align-items:center; white-space:nowrap; margin-left:auto;
-}
 @media (min-width:1001px) {
   #attentionPanel #attentionList, #activityPanel #activityList { min-height:0; overflow-y:auto !important; }
 }

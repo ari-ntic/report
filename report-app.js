@@ -767,7 +767,6 @@ function changeLanguage(lang) {
     document.getElementById('noteInput').placeholder = t.phMultiNote;
     document.getElementById('btnTextMulti').innerText = t.btnSubmitMulti;
     updateReportsFeedTitle();
-    document.querySelectorAll('.report-panel-see-all span').forEach(label => { label.textContent = t.seeAll || (currentLang === 'ja' ? 'すべてを見る' : 'See all'); });
     document.getElementById('lblSummaryTitle').innerText = t.lblSummaryTitle;
 
     document.querySelectorAll('.btn-label-see-all span').forEach(span => {
@@ -3858,7 +3857,7 @@ function updateTerminologyLabels() {
   [t.thUrgency,t.thNameComp,t.thCategory,t.thDetail].forEach((text,i) => { if (headers[i]) headers[i].textContent = text; });
   document.querySelectorAll('.btn-label-see-all span').forEach(el => {
     const action = el.parentElement.getAttribute('onclick') || '';
-    const icon = action.includes('openTodoModal') ? '📝' : action.includes('openReportsModal') ? '📋' : '🖼️';
+    const icon = action.includes('openTodoModal') ? '📝' : /openReportsModal|openReportPanelFeed/.test(action) ? '📋' : '🖼️';
     el.textContent = icon + ' ' + t.btnSeeAll.replace('🖼️ ', '');
   });
   ['btnSubmitSingle','btnSubmitMulti'].forEach(id => { document.getElementById(id).title = t.saveHint; });
