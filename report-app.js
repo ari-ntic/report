@@ -1059,9 +1059,7 @@ function changeLanguage(lang) {
   }
 
   function reportCompanyFilterLabel(value) {
-    return normalizeSpaces(String(value || '').normalize('NFKC'))
-      .replace(/^(?:株式会社|\(株\))\s*|\s*(?:株式会社|\(株\))(?=\s|$)/g, '')
-      .trim();
+    return normalizeSpaces(String(value || '').normalize('NFKC').replace(/株式会社|\(株\)/g, ''));
   }
 
   function reportCompanyKey(value) {
