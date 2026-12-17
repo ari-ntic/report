@@ -647,6 +647,7 @@
         categoryMap = data.categoryMap;
         dbCompanies = data.companies || [];
         reportCompanySubjects = buildReportCompanySubjects(dbCompanies);
+        dbPersons = dbPersons.map(person => ({ ...person, company: canonicalReportCompany(person.company) }));
         availableCategories = data.availableCategories || ["日常・近況", "仕事", "病院", "銀行", "トラブル"];
 
         populateCompanyDropdown(dbCompanies);
@@ -1057,14 +1058,21 @@ function changeLanguage(lang) {
     return ranked.map(item => item.person);
   }
 
+  function reportCompanyFilterLabel(value) {
+    return normalizeSpaces(String(value || '').normalize('NFKC'))
+      .replace(/^(?:株式会社|\(株\))\s*|\s*(?:株式会社|\(株\))(?=\s|$)/g, '')
+      .trim();
+  }
+
   function reportCompanyKey(value) {
-    return normalizeSpaces(String(value || '').normalize('NFKC')).toLowerCase();
+    const normalized = normalizeSpaces(String(value || '').normalize('NFKC'));
+    return (reportCompanyFilterLabel(normalized) || normalized).replace(/\s+/g, '').toLowerCase();
   }
 
   function buildReportCompanySubjects(companies) {
     const subjects = new Map();
     for (const value of companies) {
-      const fullName = normalizeSpaces(value);
+      const fullName = normalizeSpaces(String(value || '').normalize('NFKC'));
       const key = reportCompanyKey(fullName);
       if (key && !subjects.has(key)) {
         subjects.set(key, { fullName, company: fullName, companyOnly: true, key });
@@ -1089,19 +1097,40 @@ function changeLanguage(lang) {
     return `<b>${escapeHtml(subject.fullName)}</b> <small class="company-tag">(${escapeHtml(detail)})</small>`;
   }
 
+  function canonicalReportCompany(value) {
+    const key = reportCompanyKey(value);
+    return reportCompanySubjects.find(subject => subject.key === key)?.company
+      || normalizeSpaces(String(value || '').normalize('NFKC'));
+  }
+
+  function setReportCompanyFilter(company) {
+    const select = document.getElementById('filterCompany');
+    const key = reportCompanyKey(company);
+    if (!key || company === 'ALL') {
+      select.value = 'ALL';
+      return;
+    }
+    let option = [...select.options].find(item => item.value !== 'ALL' && reportCompanyKey(item.value) === key);
+    if (!option) {
+      const label = canonicalReportCompany(company);
+      option = new Option(reportCompanyFilterLabel(label) || label, label);
+      select.add(option);
+    }
+    select.value = option.value;
+  }
+
   function populateCompanyDropdown(companies) {
     const select = document.getElementById('filterCompany');
     if (!select) return;
     const t = i18n[currentLang];
     const currentVal = select.value || 'ALL';
     select.innerHTML = `<option value="ALL">${escapeHtml(t.optAllCompanies)}</option>`;
-    companies.forEach(comp => {
-      const opt = document.createElement('option');
-      opt.value = comp;
-      opt.textContent = comp;
-      select.appendChild(opt);
-    });
-    select.value = currentVal;
+    const options = buildReportCompanySubjects(companies).map(({ company }) => ({
+      company, label: reportCompanyFilterLabel(company) || company
+    }));
+    options.sort((a, b) => a.label.localeCompare(b.label, 'ja', { numeric: true }));
+    options.forEach(({ company, label }) => select.add(new Option(label, company)));
+    setReportCompanyFilter(currentVal);
   }
 
   function populateCategoryDropdown(categories) {
@@ -1122,6 +1151,7 @@ function changeLanguage(lang) {
   }
 
   function filterByUrgency(urgency) {
+    if (reportsFeed === 'followups') return;
     openReportsModal(false);
     resetAllFilters(false);
     let clean = 'ALL';
@@ -1132,6 +1162,7 @@ function changeLanguage(lang) {
   }
 
   function filterByTrainee(name) {
+    if (reportsFeed === 'followups') return;
     openReportsModal(false);
     resetAllFilters(false);
     const searchInp = document.getElementById('filterSearch');
@@ -1143,23 +1174,15 @@ function changeLanguage(lang) {
   }
 
   function filterByCompany(company) {
+    if (reportsFeed === 'followups') return;
     openReportsModal(false);
     resetAllFilters(false);
-    const compSelect = document.getElementById('filterCompany');
-    if (compSelect) {
-      let optExists = Array.from(compSelect.options).some(o => o.value.toLowerCase() === company.toLowerCase());
-      if (!optExists && company) {
-        const newOpt = document.createElement('option');
-        newOpt.value = company;
-        newOpt.textContent = company;
-        compSelect.appendChild(newOpt);
-      }
-      compSelect.value = company;
-    }
+    setReportCompanyFilter(company);
     onFilterChanged();
   }
 
   function filterByCategory(category) {
+    if (reportsFeed === 'followups') return;
     openReportsModal(false);
     resetAllFilters(false);
     const catSelect = document.getElementById('filterCategory');
@@ -3358,6 +3381,10 @@ function changeLanguage(lang) {
 
   function setReportsFeed(feed) {
     reportsFeed = feed === 'attention' || feed === 'followups' ? feed : '';
+    const overlay = document.getElementById('reportsModalOverlay');
+    overlay.dataset.feed = reportsFeed;
+    document.getElementById('reportsModalControls').hidden = Boolean(reportsFeed);
+    document.getElementById('reportsFiltersDetails').hidden = reportsFeed === 'followups';
     updateReportsFeedTitle();
   }
 
@@ -3470,7 +3497,7 @@ function openReportsModal(resetFilters = true, feed) {
       const followupText = reportActionsHtml(item);
 
       html += `<tr>
-        <td class="report-cell-urgency">${reportSelectMarkup(item)}
+        <td class="report-cell-urgency">${reportsFeed ? '' : reportSelectMarkup(item)}
           <span class="badge ${badgeClass} filter-trigger-badge" title="${escapeHtml(item.urgensi)}で絞り込む" onclick="filterByUrgency('${escapeHtml(item.urgensi)}')">${escapeHtml(item.urgensi)}</span>
           <span class="company-cell">${escapeHtml(item.tanggal)}${item.authorName ? ' · ' + escapeHtml(authorText(item.authorName, false)) : ''}</span>
         </td>
@@ -3487,7 +3514,7 @@ function openReportsModal(resetFilters = true, feed) {
           <span class="report-note-text">${escapeHtml(item.catatan)}</span>
           
           ${followupText}
-          <div class="reports-row-actions">${item.authorName ? '<span class="report-author-mobile">' + escapeHtml(authorText(item.authorName, false)) + '</span>' : ''}${reportMenuMarkup(item)}</div>
+          <div class="reports-row-actions">${item.authorName ? '<span class="report-author-mobile">' + escapeHtml(authorText(item.authorName, false)) + '</span>' : ''}${reportsFeed === 'followups' ? '' : reportMenuMarkup(item)}</div>
         </td>
       </tr>`;
     });
@@ -3563,7 +3590,9 @@ function openReportsModal(resetFilters = true, feed) {
     const catSelect=document.getElementById('filterCategory');
     const filters={company:document.getElementById('filterCompany').value,category:catSelect?catSelect.value:'ALL',urgency:currentUrgencyFilter,search:currentSearchTerm,page:currentPage};
     if (reportsFeed === 'attention') filters.status = '未対応';
-    if (reportsFeed === 'followups') filters.feed = 'followups';
+    if (reportsFeed === 'followups') Object.assign(filters, {
+      feed: 'followups', company: 'ALL', category: 'ALL', urgency: 'ALL', search: ''
+    });
     const isFilterActive=Boolean(reportsFeed)||filters.company!=='ALL'||filters.category!=='ALL'||filters.urgency!=='ALL'||filters.search!=='';
     document.getElementById('countBadge').innerText='...';
     getPreparedReportPage(filters).then(result=>{
@@ -4859,7 +4888,7 @@ async function restoreAllPackageTrash(){
  catch(err){error=err.message||packageT().failed;}
  finally{invalidateMenuData();loadDashboard();loadJurnalPage();loadRecentFollowUps();await loadPackageTrash();packageBusy=false;updateTrashBulkButtons();document.getElementById('packageTrashProgress').textContent=message;document.getElementById('packageTrashError').textContent=error;}
 }
-async function openPackageTrash(){if(packageBusy)return;packageTrashMarkMode=false;packageTrashSelected.clear();document.getElementById('packageTrashProgress').textContent='';updatePackageLabels();document.getElementById('packageTrashOverlay').hidden=false;syncReportsScrollLock();document.getElementById('packageTrashOverlay').querySelector('button').focus();await loadPackageTrash();}
+async function openPackageTrash(){if(reportsFeed||packageBusy)return;packageTrashMarkMode=false;packageTrashSelected.clear();document.getElementById('packageTrashProgress').textContent='';updatePackageLabels();document.getElementById('packageTrashOverlay').hidden=false;syncReportsScrollLock();document.getElementById('packageTrashOverlay').querySelector('button').focus();await loadPackageTrash();}
 function closePackageTrash(){if(packageBusy)return;document.getElementById('packageTrashOverlay').hidden=true;syncReportsScrollLock();}
 async function loadPackageTrash(){
  packageTrashLoading=true;updateTrashBulkButtons();
@@ -4907,7 +4936,7 @@ function syncReportSelection(){
  document.querySelectorAll('#recentTableBody input[data-report-id]').forEach(input=>{input.checked=reportsSelected.has(input.dataset.reportId);input.disabled=packageBusy||reportsLoading;input.closest('tr').classList.toggle('is-selected',input.checked);});updateReportsControls();
 }
 function resetReportSelection(clearResult=true){reportsSelected.clear();reportsBulkOperationId='';if(clearResult)document.getElementById('reportsBulkResult').textContent='';syncReportSelection();}
-function toggleReportsSelection(){if(packageBusy||reportsLoading)return;reportsSelecting=!reportsSelecting;resetReportSelection();closeReportMenus();}
+function toggleReportsSelection(){if(reportsFeed||packageBusy||reportsLoading)return;reportsSelecting=!reportsSelecting;resetReportSelection();closeReportMenus();}
 function toggleReportSelected(id,checked){if(packageBusy||reportsLoading||!reportsSelecting||!reportsPageEntries.some(e=>e.id===id))return;reportsBulkOperationId='';if(checked)reportsSelected.add(id);else reportsSelected.delete(id);syncReportSelection();}
 function selectAllReportsOnPage(checked){if(packageBusy||reportsLoading)return;reportsBulkOperationId='';reportsSelected.clear();if(checked)reportsPageEntries.forEach(e=>reportsSelected.add(e.id));syncReportSelection();}
 function closeReportMenus(){closeReportActions(false);}

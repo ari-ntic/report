@@ -59,7 +59,7 @@
     if (route.view === 'photo' && route.photoSource === 'gallery' && route.photoPage > 1) url.searchParams.set('photoPage', String(route.photoPage));
     if (route.view === 'reports' || route.view === 'report') {
       if (route.feed) url.searchParams.set('feed', route.feed);
-      FILTER_KEYS.forEach(key => {
+      if (route.feed !== 'followups') FILTER_KEYS.forEach(key => {
         const value = cleanFilter(route[key]);
         if (value) url.searchParams.set(key, value);
       });
@@ -222,7 +222,7 @@
     const category = params.get('category') || '';
     const urgency = params.get('urgency') || 'ALL';
     const search = params.get('search') || '';
-    setSelectValue('filterCompany', company);
+    setReportCompanyFilter(company);
     setSelectValue('filterCategory', category);
     const searchBox = document.getElementById('filterSearch');
     if (searchBox) searchBox.value = search;

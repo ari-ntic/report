@@ -661,10 +661,10 @@
 </div>
 
 
-<script src="report-app.js?v=20"></script>
+<script src="report-app.js?v=21"></script>
 
   <script src="editor-photo-upload.js?v=3"></script>
-  <script src="share-links.js?v=15"></script>
+  <script src="share-links.js?v=16"></script>
 <style>
 .report-author-desktop{display:block;margin-top:1px;font-size:10px;line-height:1.2;color:#64748b;overflow-wrap:anywhere}.report-author-mobile{display:none}.summary-report-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:6px}.report-context-menu{position:fixed;z-index:12050;min-width:160px;padding:6px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 8px 28px #0f172a30;display:grid;gap:4px}.report-context-menu button{font:inherit;text-align:left;padding:10px 12px;min-height:42px;border:0;border-radius:5px;background:#fff;color:#0f172a;cursor:pointer}.report-context-menu button:hover,.report-context-menu button:focus-visible{background:#eff6ff}.activity-item-author{display:block;margin-top:2px;color:#64748b;font-size:10px;line-height:1.2}.attention-item-date .attention-author{display:block;color:#64748b;font-size:10px;line-height:1.2;margin-top:1px}
 @media(max-width:900px){.report-author-desktop{display:none}.report-author-mobile{display:inline-block;color:#64748b;font-size:10px;line-height:1.2;overflow-wrap:anywhere}.reports-row-actions,.summary-report-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin-top:6px}.reports-row-actions .reports-row-menu,.summary-report-actions .reports-row-menu{flex:0 0 auto;margin-left:auto}}
@@ -2672,6 +2672,12 @@ body { background-color:#eff6ff !important; }
   transform:translate(-50%,-50%) rotate(-45deg) !important;
 }
 #followUpModalOverlay .report-close-x, #packageTrashOverlay .report-close-x { position:relative; }
+</style>
+<style>
+#reportsModalOverlay #reportsModalControls[hidden],
+#reportsModalOverlay #reportsFiltersDetails[hidden] { display:none !important; }
+#reportsModalOverlay[data-feed="followups"] .filter-trigger-badge,
+#reportsModalOverlay[data-feed="followups"] .filter-trigger-text { pointer-events:none; }
 </style>
 </body>
 </html>
