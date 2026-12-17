@@ -2695,7 +2695,9 @@ html[data-desktop-panel="quick-report"] #unifiedInputCard .tab-container,
 html[data-desktop-panel="quick-report"] #unifiedInputCard .jp-example-card { display:none !important; }
 html[data-desktop-panel="quick-report"] .app-layout > .col-center { display:block !important; width:auto !important; padding:8px; }
 html[data-desktop-panel="quick-report"] #unifiedInputCard { height:auto !important; margin:0 !important; }
-html[data-desktop-panel="tasks"] .container { display:none !important; }
+html[data-desktop-panel="tasks"] .container { width:100%; margin:0; padding:0; }
+html[data-desktop-panel="tasks"] .app-layout { display:block !important; }
+html[data-desktop-panel="tasks"] .app-layout > :not(#todoModalOverlay) { display:none !important; }
 html[data-desktop-panel="tasks"] #todoModalOverlay.is-open { position:fixed !important; inset:0 !important; height:100dvh !important; padding:0 !important; background:transparent !important; }
 html[data-desktop-panel="tasks"] #todoModalOverlay > .gallery-modal-box {
   display:flex !important; flex-direction:column; width:100% !important; max-width:none !important;
