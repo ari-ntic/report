@@ -1,4 +1,7 @@
 
+  const desktopPanelMode = document.documentElement.dataset.desktopPanel || '';
+  if (desktopPanelMode) document.title = desktopPanelMode === 'tasks' ? 'NTIC Desktop Tasks' : 'NTIC Desktop Quick Report';
+
   let currentLang = 'ja';
   let dbPersons = [];
   let categoryMap = {};
@@ -161,6 +164,10 @@
   }
 
   function closeTodoModal() {
+    if (desktopPanelMode === 'tasks') {
+      window.close();
+      return;
+    }
     changeMenuIntent();
     warmMainMenus();
     const modal = document.getElementById('todoModalOverlay');
@@ -634,8 +641,15 @@
 
   window.addEventListener('report-login', function() {
     mainLoadState.master = mainLoadState.todo = mainLoadState.journal = mainLoadState.followups = mainLoadState.photos = false;
-    loadJurnalBootstrap();
-    loadRecentFollowUps();
+    if (desktopPanelMode === 'tasks') {
+      openTodoModal();
+      document.getElementById('todoModalInput').focus({preventScroll:true});
+      return;
+    }
+    if (!desktopPanelMode) {
+      loadJurnalBootstrap();
+      loadRecentFollowUps();
+    }
     google.script.run
       .withSuccessHandler(function(data) {
         dbPersons = (data.persons || []).map(p => ({
@@ -666,7 +680,7 @@
       })
       .getInitialData();
 
-    loadTodoList();
+    if (!desktopPanelMode) loadTodoList();
   });
 
   function setupUnloadCleanup() {
@@ -1742,7 +1756,7 @@ function changeLanguage(lang) {
           eventDateValue = serverToday; closeEventCalendar(); renderEventDate();
           clearSavedDraft(); scheduleDraftSave();
           showAutoFadeStatus(statusId, i18n[currentLang].msgSaved, false);
-          loadDashboard(); currentPage = 1; loadJurnalPage();
+          if (!desktopPanelMode) { loadDashboard(); currentPage = 1; loadJurnalPage(); }
         } else {
           // A server rejection confirms this request was not appended.
           if (result && result.code === 'SUBMISSION_CONFLICT') {
@@ -4198,7 +4212,7 @@ async function initializeClientRevisions(data) {
   if (!eventDateValue) eventDateValue = serverToday;
   calendarMonth = eventDateValue.slice(0, 7);
   if (draftInitialized) { renderEventDate(); return; }
-  draftStorageKey = 'jurnal-draft-v3:' + data.draftScope;
+  draftStorageKey = 'jurnal-draft-v3:' + data.draftScope + (desktopPanelMode === 'quick-report' ? ':desktop' : '');
   if (draftLoading) return;
   draftLoading = true;
   try {
@@ -4581,7 +4595,7 @@ function primeReportPage(result) {
 }
 let mainPrefetchScheduled = false;
 function warmMainMenus() {
-  if (mainPrefetchScheduled || document.hidden || !window.ReportAuth?.hasVerifiedSession() ||
+  if (desktopPanelMode || mainPrefetchScheduled || document.hidden || !window.ReportAuth?.hasVerifiedSession() ||
       !Object.values(mainLoadState).every(Boolean)) return;
   mainPrefetchScheduled = true;
   const run = () => {

@@ -1,6 +1,7 @@
 /* Keep the address bar in sync with the visible view and report filters. */
 (() => {
   'use strict';
+  if (document.documentElement.dataset.desktopPanel) return;
   let applyingAddress = false;
   let routeHandled = false;
   let routeApplying = false;

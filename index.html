@@ -3,6 +3,12 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+<script>
+  const desktopPanel = new URLSearchParams(location.search).get('panel');
+  if (desktopPanel === 'quick-report' || desktopPanel === 'tasks') {
+    document.documentElement.dataset.desktopPanel = desktopPanel;
+  }
+</script>
   <script src="config.js?v=13"></script>
     <script src="auth.js?v=35"></script>
   <script src="direct-journal.js?v=4"></script>
@@ -661,10 +667,10 @@
 </div>
 
 
-<script src="report-app.js?v=22"></script>
+<script src="report-app.js?v=23"></script>
 
   <script src="editor-photo-upload.js?v=3"></script>
-  <script src="share-links.js?v=16"></script>
+  <script src="share-links.js?v=17"></script>
 <style>
 .report-author-desktop{display:block;margin-top:1px;font-size:10px;line-height:1.2;color:#64748b;overflow-wrap:anywhere}.report-author-mobile{display:none}.summary-report-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:6px}.report-context-menu{position:fixed;z-index:12050;min-width:160px;padding:6px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 8px 28px #0f172a30;display:grid;gap:4px}.report-context-menu button{font:inherit;text-align:left;padding:10px 12px;min-height:42px;border:0;border-radius:5px;background:#fff;color:#0f172a;cursor:pointer}.report-context-menu button:hover,.report-context-menu button:focus-visible{background:#eff6ff}.activity-item-author{display:block;margin-top:2px;color:#64748b;font-size:10px;line-height:1.2}.attention-item-date .attention-author{display:block;color:#64748b;font-size:10px;line-height:1.2;margin-top:1px}
 @media(max-width:900px){.report-author-desktop{display:none}.report-author-mobile{display:inline-block;color:#64748b;font-size:10px;line-height:1.2;overflow-wrap:anywhere}.reports-row-actions,.summary-report-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin-top:6px}.reports-row-actions .reports-row-menu,.summary-report-actions .reports-row-menu{flex:0 0 auto;margin-left:auto}}
@@ -2678,6 +2684,34 @@ body { background-color:#eff6ff !important; }
 #reportsModalOverlay #reportsFiltersDetails[hidden] { display:none !important; }
 #reportsModalOverlay[data-feed="followups"] .filter-trigger-badge,
 #reportsModalOverlay[data-feed="followups"] .filter-trigger-text { pointer-events:none; }
+</style>
+<style>
+html[data-desktop-panel] body { margin:0; padding:0; min-height:100dvh; }
+html[data-desktop-panel] #reportLogin { z-index:26000 !important; }
+html[data-desktop-panel="quick-report"] .container { margin:0 !important; padding:0 !important; width:100% !important; max-width:none !important; }
+html[data-desktop-panel="quick-report"] .app-layout { display:block !important; width:100% !important; }
+html[data-desktop-panel="quick-report"] .app-layout > :not(.col-center),
+html[data-desktop-panel="quick-report"] #unifiedInputCard .tab-container,
+html[data-desktop-panel="quick-report"] #unifiedInputCard .jp-example-card { display:none !important; }
+html[data-desktop-panel="quick-report"] .app-layout > .col-center { display:block !important; width:auto !important; padding:8px; }
+html[data-desktop-panel="quick-report"] #unifiedInputCard { height:auto !important; margin:0 !important; }
+html[data-desktop-panel="tasks"] .container { display:none !important; }
+html[data-desktop-panel="tasks"] #todoModalOverlay.is-open { position:fixed !important; inset:0 !important; height:100dvh !important; padding:0 !important; background:transparent !important; }
+html[data-desktop-panel="tasks"] #todoModalOverlay > .gallery-modal-box {
+  display:flex !important; flex-direction:column; width:100% !important; max-width:none !important;
+  height:100% !important; max-height:none !important; min-height:0; margin:0 !important;
+  padding:12px !important; border-radius:0 !important; box-sizing:border-box; overflow:hidden;
+}
+html[data-desktop-panel="tasks"] #todoModalOverlay .gallery-modal-header {
+  position:relative !important; flex:none !important; min-height:46px;
+}
+html[data-desktop-panel="tasks"] #todoModalOverlay .gallery-modal-box > div:nth-child(2) {
+  flex:1 1 auto !important; min-height:0 !important; overflow:hidden;
+}
+html[data-desktop-panel="tasks"] #todoModalOverlay #todoModalListItems {
+  flex:1 1 auto !important; min-height:0 !important; max-height:none !important; overflow:auto !important;
+}
+html[data-desktop-panel="tasks"] #todoModalInput { min-width:0; }
 </style>
 </body>
 </html>
